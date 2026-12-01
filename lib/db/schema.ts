@@ -203,7 +203,7 @@ export const bills = pgTable(
     orderGroup: text("order_group").notNull().default(""),
     createdAt: ms("created_at").notNull(),
   },
-  (t) => [uniqueIndex("bills_invoice_uq").on(t.invoiceNo), uniqueIndex("bills_client_key_uq").on(t.clientKey), index("bills_created_idx").on(t.createdAt)],
+  (t) => [index("bills_invoice_idx").on(t.invoiceNo), uniqueIndex("bills_client_key_uq").on(t.clientKey), index("bills_created_idx").on(t.createdAt)],
 );
 
 export const coupons = pgTable(

@@ -126,7 +126,7 @@ export default async function WalletPage({ params }: { params: Promise<{ token: 
             <h2 className="mb-3 text-[14px] font-bold">Recent bills</h2>
             <ul className="divide-y divide-slate-100 text-[13px]">
               {w.history.map((b) => (
-                <li key={b.invoiceNo} className="flex justify-between py-2">
+                <li key={`${b.invoiceNo}-${b.createdAt}`} className="flex justify-between py-2">
                   <span>
                     {date(b.createdAt)} <span className="text-slate-400">· {b.invoiceNo}</span>
                     {b.status === "void" && <span className="ml-1 text-[#9a7420]">(void)</span>}

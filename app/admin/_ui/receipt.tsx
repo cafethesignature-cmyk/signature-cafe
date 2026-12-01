@@ -388,7 +388,7 @@ function Thermal({ b, shop, logo, lines, roll, earlier = [] }: { b: Bill; shop: 
           {earlier.map((p) => (
             <div key={p.id}>
               <div className="row">
-                <span>Part {p.part} · {p.invoiceNo.slice(-7)}</span>
+                <span>Part {p.part} · {p.invoiceNo}</span>
                 <span>{rupee(p.total)}</span>
               </div>
               {p.items.filter((i) => !i.free).map((i, k) => (

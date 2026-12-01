@@ -111,7 +111,7 @@ export default function HeldPage() {
                   <div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50/60 px-3.5 py-2.5 text-[12px] text-emerald-900">
                     <b className="block text-[10.5px] uppercase tracking-[0.12em] text-emerald-700">Already billed — don&apos;t bill again</b>
                     {billed.map((p) => (
-                      <p key={p.invoiceNo} className="mt-0.5">
+                      <p key={p.part} className="mt-0.5">
                         <b>Part {p.part}</b> · {p.invoiceNo}: {p.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
                       </p>
                     ))}

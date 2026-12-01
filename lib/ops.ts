@@ -187,7 +187,7 @@ export function tabView(phone: unknown) {
 /** One bill plus the shop's name, for the printable invoice page. Accepts the bill id or invoice number. */
 export function billForInvoice(key: string): Promise<{ bill: Bill; shop: string; details: ShopDetails; earlier: Bill[] } | null> {
   return read(async (q) => {
-    const bill = await first(q.select().from(bills).where(or(eq(bills.id, key), eq(bills.invoiceNo, key))));
+    const bill = (await first(q.select().from(bills).where(eq(bills.id, key)))) ?? (await first(q.select().from(bills).where(eq(bills.invoiceNo, key)).orderBy(desc(bills.part), desc(bills.createdAt))));
     // the other parts of an order billed in parts, so the invoice can show what was billed first
     const earlier = bill?.orderGroup ? await q.select().from(bills).where(and(eq(bills.orderGroup, bill.orderGroup), ne(bills.id, bill.id), eq(bills.status, "completed"))).orderBy(asc(bills.createdAt)) : [];
     return bill ? { bill, shop: await shopNameOf(q), details: await shopDetailsOf(q), earlier: earlier.filter((x) => x.part < bill.part) } : null;
@@ -896,9 +896,15 @@ async function createBill(tx: Tx, a: Args, actor = "admin"): Promise<Bill> {
     }
   }
 
-  let invoiceNo = "";
-  do invoiceNo = `INV-${new Date(now).getFullYear()}-${code(7)}`;
-  while (await first(tx.select({ id: bills.id }).from(bills).where(eq(bills.invoiceNo, invoiceNo))));
+  /* Every part of one order billed in parts (a held bill) carries the same invoice number: the first part makes it,
+     later parts reuse it. Any other bill gets its own new number as usual. */
+  const partNo = Math.min(99, Math.max(0, Math.floor(num(a.part)) || 0));
+  const groupId = partNo > 0 && /^[A-Za-z0-9_-]{8,64}$/.test(str(a.orderGroup, 64)) ? str(a.orderGroup, 64) : "";
+  const sibling = groupId ? await first(tx.select({ n: bills.invoiceNo }).from(bills).where(eq(bills.orderGroup, groupId)).orderBy(asc(bills.createdAt))) : null;
+  let invoiceNo = sibling?.n ?? "";
+  if (!invoiceNo)
+    do invoiceNo = `INV-${new Date(now).getFullYear()}-${code(7)}`;
+    while (await first(tx.select({ id: bills.id }).from(bills).where(eq(bills.invoiceNo, invoiceNo))));
 
   const out = new Map<string, number>();
   const back = new Map<string, number>();

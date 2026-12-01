@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ORDER_TYPE_LABEL, UPI_CHANNELS, type Bill, type Coupon, type OrdersPageData, type UpiChannel } from "@/lib/types";
 import { afterHold, computeBill, earlierParts, gstSplit, holdNote, payLabel, payParts, round2, rupee, shopToday } from "@/lib/money";
 import { rangeOf, type Period } from "@/lib/analytics";
@@ -40,6 +40,13 @@ function Chip({ on, children, onClick, tone = "red" }: { on: boolean; children: 
 
 const BATCH = 100;
 
+/** One line of the list: a bill, or all the parts of one held order shown together (head = the latest part). */
+type Row = { b: Bill; parts: Bill[] };
+const groupTag = (parts: Bill[]) => [parts[0].holds ? `Held ${Math.max(...parts.map((p) => p.holds))}×` : "", `${parts.length} parts`].filter(Boolean).join(" · ");
+const sumOf = (parts: Bill[]) => round2(parts.filter((p) => p.status === "completed").reduce((a, p) => a + p.total, 0));
+const methods = (parts: Bill[]) => [...new Set(parts.map((p) => payLabel(p)))].join(" + ");
+const TAG = "rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-800";
+
 export default function OrdersPage() {
   const { s, act, confirm, role } = useAdmin();
   const [type, setType] = useState<"all" | "tab" | "counter">("all");
@@ -51,6 +58,8 @@ export default function OrdersPage() {
   const [editing, setEditing] = useState<Bill | null>(null);
   const [bill, setBill] = useState<Bill | null>(null);
   const [printFor, setPrintFor] = useState<Bill | null>(null);
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
+  const toggleGroup = (g: string) => setOpenGroups((o) => { const n = new Set(o); if (n.has(g)) n.delete(g); else n.add(g); return n; });
 
   const remove = async (b: Bill) => {
     const body =
@@ -117,6 +126,18 @@ export default function OrdersPage() {
   };
 
   const slice = data?.rows ?? [];
+  const rows: Row[] = [];
+  const seenGroups = new Set<string>();
+  for (const b of slice) {
+    if (!b.orderGroup) {
+      rows.push({ b, parts: [b] });
+      continue;
+    }
+    if (seenGroups.has(b.orderGroup)) continue;
+    seenGroups.add(b.orderGroup);
+    const parts = s.bills.filter((x) => x.orderGroup === b.orderGroup).sort((p, q) => p.part - q.part);
+    rows.push(parts.length > 1 ? { b: parts[parts.length - 1], parts } : { b, parts: [b] });
+  }
   const count = data?.total ?? 0;
   const left = count - slice.length;
   const loading = !data || data.key !== key;
@@ -287,19 +308,22 @@ export default function OrdersPage() {
 
       {/* phones: one card per bill, no sideways scrolling */}
       <ul className="space-y-3 md:hidden">
-        {slice.map((b) => (
-          <li key={b.id} className={cx("rounded-2xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_-2px_rgba(15,23,42,.08)]", b.status === "void" && "opacity-60")}>
+        {rows.map(({ b, parts }) => {
+          const many = parts.length > 1;
+          const isOpen = many && openGroups.has(b.orderGroup);
+          return (
+          <li key={many ? b.orderGroup : b.id} className={cx("rounded-2xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_-2px_rgba(15,23,42,.08)]", b.status === "void" && "opacity-60")}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <button type="button" onClick={() => setBill(b)} className="block max-w-full truncate text-left text-[14px] font-bold text-red-600">
                   {b.invoiceNo}
                 </button>
-                {holdNote(b) && <span className="mb-0.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-800" title="Put on hold in Billing, or billed in parts">{holdNote(b)}</span>}
+                {many ? <span className={cx(TAG, "mb-0.5 inline-block")} title="One order billed in parts">{groupTag(parts)}</span> : holdNote(b) && <span className={cx(TAG, "mb-0.5 inline-block")} title="Put on hold in Billing, or billed in parts">{holdNote(b)}</span>}
                 <span className="mt-0.5 block truncate text-[13px] font-semibold text-slate-800">{b.customerName || "—"}</span>
                 {b.customerPhone && <span className="block text-[12px] text-slate-500">{b.customerPhone}</span>}
               </div>
               <div className="shrink-0 text-right">
-                <b className="block text-[17px] leading-none text-slate-900">{rupee(b.total)}</b>
+                <b className="block text-[17px] leading-none text-slate-900">{rupee(many ? sumOf(parts) : b.total)}</b>
                 <span className="mt-1 block text-[11.5px] text-slate-500">{fmtDate(b.createdAt)}</span>
               </div>
             </div>
@@ -307,11 +331,29 @@ export default function OrdersPage() {
               {b.source === "tab" ? <Badge tone="orange">Customer tab</Badge> : <Badge tone="sky">Counter</Badge>}
               {b.orderType === "takeaway" && <Badge tone="amber">Takeaway</Badge>}
               {b.status === "completed" ? <Badge tone="green">Completed</Badge> : <Badge tone="slate">Void</Badge>}
-              <span className="text-[12px] text-slate-600">{payLabel(b)}</span>
+              <span className="text-[12px] text-slate-600">{many ? methods(parts) : payLabel(b)}</span>
             </div>
+            {many && (
+              <button type="button" onClick={() => toggleGroup(b.orderGroup)} className="mt-2.5 text-[12px] font-bold text-amber-800 hover:underline">
+                {isOpen ? "Hide parts ▴" : `Show ${parts.length} parts ▾`}
+              </button>
+            )}
+            {isOpen && (
+              <ul className="mt-2 space-y-2 rounded-xl bg-slate-50 p-2.5">
+                {parts.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-2 text-[12.5px]">
+                    <span className="min-w-0 text-slate-700">
+                      <b>Part {p.part}</b> · {rupee(p.total)} · {payLabel(p)}
+                    </span>
+                    {rowActions(p)}
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="mt-3 flex justify-end border-t border-slate-100 pt-3">{rowActions(b)}</div>
           </li>
-        ))}
+          );
+        })}
       </ul>
 
       <div className="hidden overflow-hidden rounded-2xl border border-slate-100 shadow-[0_2px_10px_-2px_rgba(15,23,42,.08)] md:block">
@@ -331,28 +373,54 @@ export default function OrdersPage() {
                 </tr>
               </thead>
               <tbody>
-                {slice.map((b) => (
-                  <tr key={b.id} className={cx("border-b border-slate-100 transition-colors hover:bg-slate-50/60", b.status === "void" && "opacity-55")}>
+                {rows.map(({ b, parts }) => {
+                  const many = parts.length > 1;
+                  const isOpen = many && openGroups.has(b.orderGroup);
+                  return (
+                  <Fragment key={many ? b.orderGroup : b.id}>
+                  <tr className={cx("border-b border-slate-100 transition-colors hover:bg-slate-50/60", b.status === "void" && "opacity-55")}>
                     <td className={td}>
                       <button type="button" onClick={() => setBill(b)} className="inline-flex items-center gap-2 font-bold text-red-600">
                         {b.invoiceNo}
                       </button>
-                      {holdNote(b) && <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-800" title="Put on hold in Billing, or billed in parts">{holdNote(b)}</span>}
+                      {many ? (
+                        <button type="button" onClick={() => toggleGroup(b.orderGroup)} className={cx(TAG, "ml-1.5")} title="One order billed in parts — click to show the parts">
+                          {groupTag(parts)} {isOpen ? "▴" : "▾"}
+                        </button>
+                      ) : (
+                        holdNote(b) && <span className={cx(TAG, "ml-1.5")} title="Put on hold in Billing, or billed in parts">{holdNote(b)}</span>
+                      )}
                     </td>
                     <td className={cx(td, "font-semibold text-slate-800")}>{b.customerName || "—"}</td>
                     <td className={cx(td, "adm-num text-slate-600")}>{b.customerPhone || <span className="text-slate-400">—</span>}</td>
                     <td className={td}>
                       <span className="inline-flex flex-wrap gap-1">{b.source === "tab" ? <Badge tone="orange">Customer tab</Badge> : <Badge tone="sky">Counter</Badge>}{b.orderType === "takeaway" && <Badge tone="amber">Takeaway</Badge>}</span>
                     </td>
-                    <td className={cx(td, "font-bold text-slate-900")}>{rupee(b.total)}</td>
-                    <td className={cx(td, "text-slate-600")}>{payLabel(b)}</td>
+                    <td className={cx(td, "font-bold text-slate-900")}>{rupee(many ? sumOf(parts) : b.total)}</td>
+                    <td className={cx(td, "text-slate-600")}>{many ? methods(parts) : payLabel(b)}</td>
                     <td className={cx(td, "text-slate-600")}>{fmtDate(b.createdAt)}</td>
                     <td className={cx(td, "text-center")}>{b.status === "completed" ? <Badge tone="green">Completed</Badge> : <Badge tone="slate">Void</Badge>}</td>
                     <td className={cx(td, "text-right")}>
                       {rowActions(b)}
                     </td>
                   </tr>
-                ))}
+                  {isOpen &&
+                    parts.map((p) => (
+                      <tr key={p.id} className="border-b border-slate-100 bg-amber-50/40 text-[13px]">
+                        <td className={cx(td, "pl-8 font-semibold text-slate-700")}>↳ Part {p.part}</td>
+                        <td className={td} />
+                        <td className={td} />
+                        <td className={td} />
+                        <td className={cx(td, "font-semibold text-slate-800")}>{rupee(p.total)}</td>
+                        <td className={cx(td, "text-slate-600")}>{payLabel(p)}</td>
+                        <td className={cx(td, "text-slate-600")}>{fmtDate(p.createdAt)}</td>
+                        <td className={cx(td, "text-center")}>{p.status === "completed" ? <Badge tone="green">Completed</Badge> : <Badge tone="slate">Void</Badge>}</td>
+                        <td className={cx(td, "text-right")}>{rowActions(p)}</td>
+                      </tr>
+                    ))}
+                  </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           {!count && (

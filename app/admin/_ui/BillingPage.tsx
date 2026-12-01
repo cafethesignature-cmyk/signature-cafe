@@ -692,7 +692,7 @@ export default function BillingPage({ sessionId, resumeId }: { sessionId?: strin
               <div className="mb-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-[12.5px] text-slate-600">
                 <b className="block text-[11px] uppercase tracking-[0.12em] text-slate-500">Already billed for this customer</b>
                 {billedBefore.map((p) => (
-                  <p key={p.invoiceNo} className="mt-1">
+                  <p key={p.part} className="mt-1">
                     <b className="text-slate-800">Part {p.part}</b> · {p.invoiceNo}: {p.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
                   </p>
                 ))}

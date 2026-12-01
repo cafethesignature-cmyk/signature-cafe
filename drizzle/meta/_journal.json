@@ -260,6 +260,13 @@
       "when": 1791675600000,
       "tag": "0036_bill_order_group",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1791762000000,
+      "tag": "0037_shared_invoice_number",
+      "breakpoints": true
     }
   ]
 }
