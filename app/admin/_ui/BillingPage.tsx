@@ -283,11 +283,11 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
 
   /* ---------- totals ---------- */
   const paidItems: OrderItem[] = lines
-    .filter((l) => filled(l) && !l.skip)
+    .filter((l) => filled(l) && !(l.skip && mode === "counter"))
     .map((l) => ({ productId: l.productId, name: l.name.trim(), price: Math.max(0, Number(l.price) || 0), qty: l.qty, ...(l.held ? { held: l.held } : {}) }));
   const filledLines = lines.filter(filled);
-  const leftOver = filledLines.filter((l) => l.skip); // unticked: billed later
-  const ticking = filledLines.length > 1; // tick boxes show once there is more than one item
+  const leftOver = mode === "counter" ? filledLines.filter((l) => l.skip) : []; // unticked: billed later
+  const ticking = mode === "counter" && filledLines.length > 1; // tick boxes: counter bills with more than one item (a tab is always billed whole)
   const cp = s.coupons.find((c) => c.code === coupon) ?? null;
   const paidQty = paidItems.reduce((n, i) => n + i.qty, 0);
   const packAuto = round2(paidQty ? (s.settings.packagingPer === "item" ? s.settings.packagingCharge * paidQty : s.settings.packagingCharge) : 0);
@@ -436,16 +436,20 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
      Hold parks this bill on the server (so it survives a refresh and shows on every counter) and clears the screen for
      the next customer. Resuming brings it back; anything added after that is marked as ordered after the hold. */
   const holdNow = async (): Promise<boolean> => {
-    if (!filledLines.length) return false;
+    if (!filledLines.length || busy) return false;
     const draft: HeldDraft = { lines: filledLines, name, phone, orderType, pack, coupon, mType, mVal, extra, isGst, part };
-    const r = await act<HeldBill>("held.save", { id: heldId, customerName: name, customerPhone: phone, total: calc.total, itemCount: filledLines.reduce((a, l) => a + l.qty, 0), holds: holds + 1, draft });
+    // unticked items are still part of what is held, so the shown total counts them too
+    const total = leftOver.length ? round2(filledLines.reduce((a, l) => a + (Number(l.price) || 0) * l.qty, 0)) : calc.total;
+    setBusy(true); // a double tap must not park the same bill twice
+    const r = await act<HeldBill>("held.save", { id: heldId, customerName: name, customerPhone: phone, total, itemCount: filledLines.reduce((a, l) => a + l.qty, 0), holds: holds + 1, draft });
+    setBusy(false);
     if (!r.ok) return false;
     toast({ kind: "ok", title: `On hold: ${name || phone || "Walk-in"}. Resume it from Held bills.` });
     reset();
     return true;
   };
   const resume = async (h: HeldBill) => {
-    if (h.id === heldId) return;
+    if (h.id === heldId || busy) return;
     if (filledLines.length) {
       const ok = await confirm({ title: "Hold the bill on screen?", body: `To open ${h.customerName || h.customerPhone || "this held bill"}, the bill you're working on goes on hold first.`, ok: "Hold it & open" });
       if (!ok || !(await holdNow())) return;
@@ -1092,7 +1096,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
             <div className="space-y-2">
               <div className={cx("grid gap-2", mode === "counter" && "grid-cols-[auto_1fr]")}>
                 {mode === "counter" && (
-                  <Btn size="lg" icon="clock" disabled={busy || !filledLines.length} onClick={holdNow} className="uppercase" title="Park this bill and start the next customer's">
+                  <Btn size="lg" icon="clock" disabled={busy || !filledLines.length} onClick={() => holdNow()} className="uppercase" title="Park this bill and start the next customer's">
                     Hold
                   </Btn>
                 )}
