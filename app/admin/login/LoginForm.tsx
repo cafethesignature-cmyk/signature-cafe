@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Btn, Field, Icon, cx, inputCls } from "../_ui/kit";
+import { Icon } from "../_ui/kit";
+import "./login.css";
 
 export default function LoginForm({ logo = "" }: { logo?: string }) {
   const router = useRouter();
@@ -28,48 +29,52 @@ export default function LoginForm({ logo = "" }: { logo?: string }) {
     }
   };
 
+  /* the café's own gold logo sits straight on the dark; an uploaded one gets a light tile in case it is dark */
+  const custom = !!logo && logo !== "/logo.png";
+  // eslint-disable-next-line @next/next/no-img-element
+  const img = <img src={logo || "/logo.png"} alt="The Signature Café" className="lg__logo" />;
+
   return (
-    <main className="grid min-h-screen place-items-center p-4">
-      <form onSubmit={submit} className="adm-in w-full max-w-[400px] rounded-[28px] bg-white p-6 shadow-[0_1px_3px_rgba(15,23,42,.06),0_20px_50px_-20px_rgba(15,23,42,.25)] sm:p-8">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo || "/logo.png"} alt="" style={{ height: 56, width: "auto", maxWidth: "100%", objectFit: "contain" }} />
-        <h1 className="adm-title mt-4 text-[28px] leading-none text-slate-900 sm:text-[32px]">Sign in</h1>
-        <p className="mt-1 text-[14px] text-slate-500">The Signature Café · orders &amp; billing</p>
-        <div className="mt-6 space-y-4">
-          <Field label="Password">
-            <div className="relative">
-              <input
-                type={show ? "text" : "password"}
-                className={cx(inputCls, "pr-11")}
-                value={pw}
-                onChange={(e) => setPw(e.target.value)}
-                autoComplete="current-password"
-                autoFocus
-                required
-                minLength={1}
-              />
-              <button
-                type="button"
-                onClick={() => setShow((v) => !v)}
-                className="absolute inset-y-0 right-0 grid w-11 place-items-center text-slate-400 hover:text-slate-700"
-                aria-label={show ? "Hide password" : "Show password"}
-                aria-pressed={show}
-                tabIndex={-1}
-              >
-                <Icon name={show ? "eyeoff" : "eye"} size={17} />
-              </button>
-            </div>
-          </Field>
-        </div>
-        {err && (
-          <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-[13px] font-medium text-red-700" role="alert">
-            {err}
-          </p>
-        )}
-        <Btn type="submit" kind="red" size="lg" className="mt-6 w-full uppercase tracking-wide" disabled={busy || !pw}>
-          {busy ? "Please wait…" : "Sign in"}
-        </Btn>
-      </form>
+    <main className="lg">
+      <div className="lg__frame" aria-hidden="true" />
+      <div className="lg__col">
+        {custom ? <span className="lg__logo-tile">{img}</span> : img}
+        <form onSubmit={submit} className="lg__panel">
+          <h1 className="lg__title">Welcome back</h1>
+          <p className="lg__sub">Sign in to orders and billing.</p>
+          <hr className="lg__rule" />
+          <label className="lg__label" htmlFor="lg-pw">
+            Password
+          </label>
+          <div className="lg__field">
+            <input
+              id="lg-pw"
+              type={show ? "text" : "password"}
+              className="lg__input"
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              autoComplete="current-password"
+              autoFocus
+              required
+              minLength={1}
+              aria-invalid={!!err}
+              aria-describedby={err ? "lg-err" : undefined}
+            />
+            <button type="button" className="lg__eye" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"} aria-pressed={show}>
+              <Icon name={show ? "eyeoff" : "eye"} size={18} />
+            </button>
+          </div>
+          {err && (
+            <p id="lg-err" className="lg__err" role="alert">
+              {err}
+            </p>
+          )}
+          <button type="submit" className="lg__btn" disabled={busy || !pw}>
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+        <p className="lg__foot">For café staff only.</p>
+      </div>
     </main>
   );
 }

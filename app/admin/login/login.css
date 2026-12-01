@@ -1,0 +1,304 @@
+/* Sign-in: a private-lounge door in the café's own onyx and gold. The colours come from the theme (Settings → Theme colours),
+   so a new theme recolours this screen too. */
+
+.lg {
+  --lg-bg: var(--cocoa, #0d0d0d);
+  --lg-gold: var(--cherry-lite, #d4af37);
+  --lg-gold-deep: var(--cherry, #9a7420);
+  --lg-cream: var(--cream, #f6f1e2);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 28px 16px;
+  overflow: hidden;
+  background:
+    radial-gradient(900px 520px at 50% 14%, color-mix(in srgb, var(--lg-gold) 17%, transparent), transparent 70%),
+    radial-gradient(700px 420px at 50% 112%, color-mix(in srgb, var(--lg-gold-deep) 16%, transparent), transparent 70%),
+    var(--lg-bg);
+  color: var(--lg-cream);
+  font-family: var(--body);
+}
+/* film grain, so the dark never looks flat */
+.lg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--grain);
+  opacity: 0.32;
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+/* the double hairline frame, like an engraved menu card */
+.lg__frame {
+  position: absolute;
+  inset: clamp(10px, 2vw, 24px);
+  z-index: -1;
+  border: 1px solid color-mix(in srgb, var(--lg-gold) 36%, transparent);
+  border-radius: 6px;
+  pointer-events: none;
+}
+.lg__frame::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid color-mix(in srgb, var(--lg-gold) 16%, transparent);
+  border-radius: 3px;
+}
+
+.lg__col {
+  display: flex;
+  width: min(420px, 100%);
+  flex-direction: column;
+  align-items: center;
+}
+
+.lg__logo {
+  display: block;
+  height: clamp(72px, 12vh, 96px);
+  width: auto;
+  max-width: 78%;
+  object-fit: contain;
+  margin-bottom: clamp(20px, 4vh, 32px);
+}
+/* a logo the owner uploaded may be dark: it sits on a light tile, as in the admin sidebar */
+.lg__logo-tile {
+  display: grid;
+  place-items: center;
+  margin-bottom: clamp(20px, 4vh, 32px);
+  padding: 10px 18px;
+  border-radius: 16px;
+  background: var(--lg-cream);
+  box-shadow: 0 14px 40px -16px rgba(0, 0, 0, 0.7);
+}
+.lg__logo-tile .lg__logo {
+  height: 64px;
+  margin: 0;
+}
+
+.lg__panel {
+  width: 100%;
+  padding: 34px 32px 30px;
+  border: 1px solid color-mix(in srgb, var(--lg-gold) 30%, transparent);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(36, 33, 26, 0.74), rgba(18, 17, 14, 0.82));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 40px 90px -36px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(246, 241, 226, 0.07);
+}
+
+.lg__title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(34px, 8vw, 42px);
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.04;
+  letter-spacing: -0.005em;
+  color: var(--lg-cream);
+}
+.lg__sub {
+  margin: 8px 0 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--lg-cream) 62%, transparent);
+}
+.lg__rule {
+  height: 1px;
+  margin: 22px 0 24px;
+  border: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--lg-gold) 55%, transparent), transparent);
+}
+
+.lg__label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--lg-cream) 76%, transparent);
+}
+.lg__field {
+  position: relative;
+}
+.lg__input {
+  width: 100%;
+  height: 54px;
+  padding: 0 52px 0 18px;
+  border: 1px solid rgba(246, 241, 226, 0.16);
+  border-radius: 12px;
+  background: rgba(246, 241, 226, 0.05);
+  color: var(--lg-cream);
+  font: inherit;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+.lg__input:hover {
+  border-color: rgba(246, 241, 226, 0.28);
+}
+.lg__input:focus-visible {
+  border-color: var(--lg-gold);
+  background: rgba(246, 241, 226, 0.07);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--lg-gold) 18%, transparent);
+}
+.lg__eye {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  width: 52px;
+  place-items: center;
+  border: 0;
+  border-radius: 0 12px 12px 0;
+  background: none;
+  color: color-mix(in srgb, var(--lg-cream) 52%, transparent);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.lg__eye:hover {
+  color: var(--lg-gold);
+}
+.lg__eye:focus-visible {
+  outline: 2px solid var(--lg-gold);
+  outline-offset: -4px;
+}
+
+.lg__err {
+  margin: 16px 0 0;
+  padding: 11px 14px;
+  border: 1px solid rgba(240, 130, 110, 0.38);
+  border-radius: 12px;
+  background: rgba(190, 60, 40, 0.14);
+  color: #f6c2b6;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.lg__btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 54px;
+  margin-top: 24px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f1d97c 0%, var(--lg-gold) 46%, color-mix(in srgb, var(--lg-gold-deep) 88%, #000) 100%);
+  color: #1b1407;
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow:
+    0 14px 34px -14px color-mix(in srgb, var(--lg-gold) 70%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+  transition: transform 0.2s, box-shadow 0.2s, filter 0.2s, opacity 0.2s;
+}
+/* a soft sheen crosses the button when it is pointed at */
+.lg__btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.45) 50%, transparent 65%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+.lg__btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+.lg__btn:hover:not(:disabled)::after {
+  transform: translateX(120%);
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lg__btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+.lg__btn:focus-visible {
+  outline: 2px solid var(--lg-cream);
+  outline-offset: 3px;
+}
+.lg__btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  filter: saturate(0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.lg__foot {
+  margin: 22px 0 0;
+  font-size: 12.5px;
+  color: color-mix(in srgb, var(--lg-cream) 42%, transparent);
+  text-align: center;
+}
+
+/* the one moment: the page settles in, the logo catching the light as it arrives */
+@keyframes lg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes lg-light {
+  0% {
+    opacity: 0;
+    filter: drop-shadow(0 0 0 transparent) brightness(0.8);
+  }
+  60% {
+    opacity: 1;
+    filter: drop-shadow(0 0 22px color-mix(in srgb, var(--lg-gold) 60%, transparent)) brightness(1.15);
+  }
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--lg-gold) 24%, transparent)) brightness(1);
+  }
+}
+@keyframes lg-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.lg__logo {
+  animation: lg-light 1.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.lg__panel {
+  animation: lg-rise 0.9s 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.lg__frame {
+  animation: lg-fade 1.4s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg__logo,
+  .lg__panel,
+  .lg__frame {
+    animation: none;
+  }
+  .lg__btn,
+  .lg__btn::after {
+    transition: none;
+  }
+}
+
+@media (max-width: 440px) {
+  .lg__panel {
+    padding: 28px 22px 24px;
+  }
+}
