@@ -835,18 +835,9 @@ export default function InventoryPage() {
         {form && (
           <div className={cx("grid gap-5", !form.hasVariants && "md:grid-cols-[1fr_220px]")}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Name *" className="sm:col-span-2">
+              <Field label="Name *">
                 <input className={inputCls} value={form.name} maxLength={form.hasVariants ? 60 : 80} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={form.hasVariants ? "Popcorn" : "Crispy Veg Burger"} />
               </Field>
-              {(role === "admin" || !form.id) && (
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 p-4 sm:col-span-2">
-                  <span>
-                    <b className="block text-[13px] text-slate-800">This product has variants</b>
-                    <span className="text-[12px] text-slate-500">Like Popcorn in Small, Regular and Large — each with its own picture, price, stock, alert and loyalty points.</span>
-                  </span>
-                  <Switch on={form.hasVariants} onChange={toggleVariants} label="This product has variants" />
-                </div>
-              )}
               <Field label="Category *">
                 <select className={inputCls} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
                   {!form.category && <option value="">Select category…</option>}
@@ -874,6 +865,15 @@ export default function InventoryPage() {
                   </div>
                 )}
               </Field>
+              {(role === "admin" || !form.id) && (
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 p-4 sm:col-span-2">
+                  <span>
+                    <b className="block text-[13px] text-slate-800">This product has variants</b>
+                    <span className="text-[12px] text-slate-500">Like Popcorn in Small, Regular and Large — each with its own picture, price, stock, alert and loyalty points.</span>
+                  </span>
+                  <Switch on={form.hasVariants} onChange={toggleVariants} label="This product has variants" />
+                </div>
+              )}
               {!form.hasVariants && (
                 <>
               <Field label="Price (₹) *">
@@ -911,7 +911,7 @@ export default function InventoryPage() {
               )}
                 </>
               )}
-              <Field label="Description" className={form.hasVariants ? undefined : "sm:col-span-2"}>
+              <Field label="Description" className="sm:col-span-2">
                 <textarea className={cx(inputCls, form.hasVariants ? "h-[70px] resize-none py-2.5" : "h-20 resize-none py-3")} maxLength={240} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="One line that makes it irresistible." />
               </Field>
               {!form.hasVariants ? (

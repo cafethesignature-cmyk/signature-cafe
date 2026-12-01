@@ -674,7 +674,6 @@ export default function AnalyticsPage() {
                 { l: "Coupon discounts", v: rupee(sum.couponDisc), c: "text-slate-900", i: "%" },
                 { l: "Manual discounts", v: rupee(sum.manualDisc), c: "text-slate-900", i: "₹" },
                 ...(sum.loyaltyDisc > 0 ? [{ l: "Loyalty discounts", v: rupee(sum.loyaltyDisc), c: "text-slate-900", i: "★" }] : []),
-                { l: "Avg discount per discounted bill", v: rupee(sum.discounted ? Math.round(sum.discount / sum.discounted) : 0), c: "text-slate-900", i: "₹" },
               ].map((x) => (
                 <div key={x.l} className="rounded-2xl border border-stone-100 bg-[#f8f7f3] p-5">
                   <div className="flex items-start justify-between">
@@ -684,28 +683,6 @@ export default function AnalyticsPage() {
                   <p className={cx("adm-num mt-2 text-[22px] font-extrabold", x.c)}>{x.v}</p>
                 </div>
               ))}
-              <div className="pt-1">
-                <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">By coupon</p>
-                {(() => {
-                  const m = new Map<string, { n: number; d: number }>();
-                  for (const b of inPeriod) if (b.couponCode) m.set(b.couponCode, { n: (m.get(b.couponCode)?.n ?? 0) + 1, d: (m.get(b.couponCode)?.d ?? 0) + b.couponDiscount });
-                  const rows = [...m.entries()].sort((a, b) => b[1].d - a[1].d);
-                  return rows.length ? (
-                    <ul className="space-y-2 text-[13px]">
-                      {rows.map(([c, v]) => (
-                        <li key={c} className="flex justify-between">
-                          <b className="text-slate-800">{c}</b>
-                          <span className="text-slate-500">
-                            {v.n}× · <span className="font-semibold text-red-600">-{rupee(v.d)}</span>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-[13px] text-slate-400">No coupons redeemed in this period.</p>
-                  );
-                })()}
-              </div>
             </div>
           </Card>
           <Card title="Promo Campaign Performance" right={<SearchBox value={q} onChange={setQ} placeholder="Search code/mobile/amount…" className="w-full sm:w-64" />}>
