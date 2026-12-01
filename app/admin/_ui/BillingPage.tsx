@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ORDER_TYPE_LABEL, UPI_CHANNELS, type Bill, type HeldBill, type UpiChannel, type Coupon, type DiscountType, type OrderItem, type OrderType, type PayMethod } from "@/lib/types";
 import { checkCoupon, computeBill, earlierParts, couponStatus, mergeItems, round2, rupee, shopToday } from "@/lib/money";
@@ -62,7 +64,8 @@ const linesOf = (f: FloorTab): Line[] => {
   return items.length ? items.map((i) => ({ key: ++seq, productId: i.productId, name: i.name, price: String(i.price), qty: i.qty })) : [blank()];
 };
 
-export default function BillingPage({ sessionId }: { sessionId?: string }) {
+export default function BillingPage({ sessionId, resumeId }: { sessionId?: string; resumeId?: string }) {
+  const router = useRouter();
   const { s, floor, act, print, now, toast, confirm } = useAdmin();
   const shop = s.settings.shopName;
   /* "Walk-ins only" and the ordering toggle both reduce POS to counter walk-ins.
@@ -501,12 +504,19 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     setHolds(h.holds);
     setHeldId(h.id);
   };
-  const dropHeld = async (h: HeldBill) => {
-    const ok = await confirm({ title: `Delete ${h.customerName || h.customerPhone || "this held bill"}?`, body: `Its ${h.itemCount} item${h.itemCount === 1 ? "" : "s"} (${rupee(h.total)}) are removed. Nothing has been billed.`, ok: "Delete", danger: true });
-    if (!ok) return;
-    const r = await act("held.delete", { id: h.id });
-    if (r.ok && h.id === heldId) setHeldId(null);
-  };
+  /* Arriving from the Held bills page (?resume=id): open that bill here, then tidy the address. */
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!resumeId || resumed.current) return;
+    resumed.current = true;
+    const h = s.held.find((x) => x.id === resumeId);
+    (async () => {
+      if (h) await resume(h);
+      else toast({ kind: "info", title: "That held bill is no longer there — it may have just been billed or deleted." });
+      router.replace("/admin/billing");
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeId]);
 
   const couponOptions = s.coupons.filter((c) => couponStatus(c) === "active" || c.code === coupon);
 
@@ -552,46 +562,14 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
       </div>
 
       {mode === "counter" && s.held.length > 0 && (
-        <section className={cx(box, "mb-5 border-amber-200 bg-amber-50/30")}>
-          <h2 className="mb-3 flex items-center gap-2.5 text-[16px] font-bold text-slate-900">
-            <Icon name="clock" size={18} className="text-amber-600" /> Held bills
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-extrabold text-amber-800">{s.held.length}</span>
-          </h2>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {s.held.map((h) => {
-              const open = h.id === heldId;
-              return (
-                <div key={h.id} className={cx("rounded-2xl border bg-white p-3", open ? "border-amber-400 ring-4 ring-amber-100" : "border-slate-200")}>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="min-w-0">
-                      <b className="block truncate text-[15px] font-extrabold text-slate-900">{h.customerName || h.customerPhone || "Walk-in"}</b>
-                      <span className="adm-num block truncate text-[11.5px] text-slate-500">
-                        {h.customerName && h.customerPhone ? `${h.customerPhone} · ` : ""}
-                        {h.itemCount} item{h.itemCount === 1 ? "" : "s"} · {ago(h.updatedAt, now)}
-                      </span>
-                    </span>
-                    <span className="adm-num shrink-0 text-[15px] font-bold text-red-600">{rupee(h.total)}</span>
-                  </div>
-                  <div className="mt-2.5 flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-amber-800">
-                      {open ? "On screen" : `Held ${h.holds}×`}
-                    </span>
-                    <span className="flex gap-1.5">
-                      <button type="button" onClick={() => dropHeld(h)} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-red-600" aria-label="Delete held bill" title="Delete held bill">
-                        <Icon name="trash" size={14} />
-                      </button>
-                      {!open && (
-                        <Btn size="sm" kind="dark" onClick={() => resume(h)}>
-                          Resume
-                        </Btn>
-                      )}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+        <Link href="/admin/held" className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/60 px-4 py-2.5 text-[13px] text-amber-900 transition hover:bg-amber-50">
+          <span className="flex items-center gap-2">
+            <Icon name="clock" size={16} className="text-amber-600" />
+            <b>{s.held.length} bill{s.held.length === 1 ? "" : "s"} on hold</b>
+            <span className="hidden text-amber-800/80 sm:inline">· {s.held.slice(0, 3).map((h) => h.customerName || h.customerPhone || "Walk-in").join(", ")}{s.held.length > 3 ? ` +${s.held.length - 3}` : ""}</span>
+          </span>
+          <span className="font-extrabold text-amber-800">View held bills →</span>
+        </Link>
       )}
 
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_440px]">
