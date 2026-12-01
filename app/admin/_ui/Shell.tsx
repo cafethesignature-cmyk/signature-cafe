@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAdmin } from "./Store";
 import { PRINT_FORMAT_OPTIONS } from "./receipt";
-import { Btn, Field, Icon, Modal, cx, inputCls, type IconName } from "./kit";
+import { Btn, Field, Icon, Modal, Switch, cx, inputCls, type IconName } from "./kit";
 import { DEFAULT_THEME, THEME_PRESETS, THEME_SWATCHES, sameTheme, themeCss, type Theme } from "@/lib/theme";
 
 type Nav = { href: string; label: string; icon: IconName; roles: ("admin" | "staff")[]; requiresKot?: boolean; hideWhen?: (s: { walkInsOnly: boolean; kotEnabled: boolean; orderingEnabled: boolean }) => boolean };
@@ -53,7 +53,7 @@ function Settings({ onClose }: { onClose: () => void }) {
   const [form, setForm] = useState({
     shopName: d.shopName, ownerName: d.ownerName, location: d.location, address: d.address, address2: "",
     whatsapp1: d.whatsapp1, whatsapp2: "", customerCare: d.customerCare, email: d.email, instagram: d.instagram, mapsUrl: d.mapsUrl, logoUrl: d.logoUrl, publicUrl: d.publicUrl,
-    upiId: d.upiId, upiName: d.upiName, upiPhone: d.upiPhone, upiQrMinutes: String(d.upiQrMinutes), printFormat: d.printFormat, packagingCharge: String(d.packagingCharge || ""), packagingPer: d.packagingPer,
+    upiId: d.upiId, upiName: d.upiName, upiPhone: d.upiPhone, upiQrMinutes: String(d.upiQrMinutes), printFormat: d.printFormat, packagingCharge: String(d.packagingCharge || ""), packagingPer: d.packagingPer, gstRate: String(d.gstRate), gstDefault: d.gstDefault,
   });
   const [saving, setSaving] = useState(false);
 
@@ -209,6 +209,19 @@ function Settings({ onClose }: { onClose: () => void }) {
             <Field label="Name shown in the UPI app" hint="Blank uses the shop name"><input className={inputCls} value={form.upiName} maxLength={60} onChange={set("upiName")} /></Field>
             <Field label="GPay / PhonePe number (optional)" hint="10 digits, shown beside the UPI ID"><input className={inputCls} inputMode="numeric" value={form.upiPhone} maxLength={14} onChange={set("upiPhone")} placeholder="98765 43210" /></Field>
             <Field label="Change the QR every (minutes)" hint="A fresh QR replaces the old one"><input className={inputCls} type="number" min={1} max={30} inputMode="numeric" value={form.upiQrMinutes} onChange={set("upiQrMinutes")} /></Field>
+          </div>
+        </Sec>
+
+        <Sec title="GST" desc="One fixed GST rate for every GST bill. Billing can't change it — only this setting can.">
+          <div className={two}>
+            <Field label="GST rate (%)" hint="Printed as half CGST + half SGST, e.g. 18% = 9% CGST + 9% SGST"><input className={inputCls} type="number" min={0} max={100} step="0.1" inputMode="decimal" value={form.gstRate} onChange={set("gstRate")} /></Field>
+            <div>
+              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-600">New bills</span>
+              <label className="flex h-11 items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 text-[13px] font-semibold text-slate-700">
+                {form.gstDefault ? "Start as GST invoice" : "Start as non-GST bill"}
+                <Switch on={form.gstDefault} onChange={(v) => setForm({ ...form, gstDefault: v })} label="Bills start as GST invoices" />
+              </label>
+            </div>
           </div>
         </Sec>
 

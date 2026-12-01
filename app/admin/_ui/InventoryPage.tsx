@@ -18,6 +18,27 @@ const fileToDataUrl = (f: File) =>
     r.readAsDataURL(f);
   });
 
+/* A photo is shrunk in the browser before it is saved: at most 1200 px on its longest side, as WebP
+   (keeps transparency), so even a 4 MB camera photo lands at a few hundred KB. Saves stay well under
+   the server's request limit — a full-size photo (or several, one per variant) used to be refused.
+   GIFs are kept as they are (they may be animated); a result bigger than the original is not used. */
+const IMAGE_MAX_SIDE = 1200;
+async function shrinkImage(f: File): Promise<string> {
+  const original = await fileToDataUrl(f);
+  if (f.type === "image/gif") return original;
+  const img = new Image();
+  img.src = original;
+  await img.decode();
+  const k = Math.min(1, IMAGE_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.naturalWidth * k));
+  c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
+  let out = c.toDataURL("image/webp", 0.82);
+  if (!out.startsWith("data:image/webp")) out = c.toDataURL(f.type === "image/png" ? "image/png" : "image/jpeg", 0.82); // browsers without WebP export
+  return out.length < original.length ? out : original;
+}
+
 type Form = {
   id?: string;
   name: string;
@@ -46,10 +67,6 @@ const blankVariant = (): VForm => ({ key: newKey(), name: "", price: "", track: 
 const variantOf = (p: Product): VForm => ({ key: p.id, id: p.id, name: p.variant, price: String(p.price), track: p.stock !== null, stock: p.stock === null ? "10" : String(p.stock), lowAt: String(p.lowAt), loyaltyPoints: p.loyaltyPoints === null ? "" : String(p.loyaltyPoints), image: p.image, active: p.active });
 
 const EMPTY: Form = { name: "", category: "", price: "", track: true, stock: "10", lowAt: "4", loyaltyPoints: "", description: "", image: "", tags: [], active: true, hasVariants: false, oldFamily: "", variants: [] };
-const TAGS = [
-  ["bestseller", "★ Bestseller"],
-  ["new", "New"],
-] as const;
 const thumb = (src: string) => (src.includes("images.unsplash.com") ? src.replace(/([?&])w=\d+/, "$1w=120") : src);
 
 const th = "px-4 py-3.5 text-left text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500 whitespace-nowrap";
@@ -116,7 +133,7 @@ function StockValueBreakdown({ products }: { products: Product[] }) {
    as a base64 data URL on the product, or accepts a pasted link. The × button
    clears it. Everything stays on `form.image`, which both the form preview and
    the catalog already know how to render. */
-function ImageField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function ImageField({ value, onChange, compact }: { value: string; onChange: (v: string) => void; compact?: boolean }) {
   const { toast } = useAdmin();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -133,7 +150,7 @@ function ImageField({ value, onChange }: { value: string; onChange: (v: string) 
     }
     setBusy(true);
     try {
-      onChange(await fileToDataUrl(f));
+      onChange(await shrinkImage(f));
     } catch {
       toast({ kind: "err", title: "Couldn't read that image." });
     } finally {
@@ -144,12 +161,27 @@ function ImageField({ value, onChange }: { value: string; onChange: (v: string) 
 
   const uploaded = value.startsWith("data:");
 
+  if (compact)
+    return (
+      <div className="flex flex-col gap-1.5">
+        <input ref={fileRef} type="file" accept={IMAGE_TYPES.join(",")} className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
+        <Btn size="sm" kind="soft" onClick={() => fileRef.current?.click()} disabled={busy} className="w-full justify-center">
+          {busy ? "…" : value ? "Replace" : "Upload"}
+        </Btn>
+        {value && (
+          <Btn size="sm" kind="plain" onClick={() => onChange("")} className="w-full justify-center text-red-600 hover:bg-red-50">
+            Remove
+          </Btn>
+        )}
+      </div>
+    );
+
   return (
     <div className="space-y-2">
       <input ref={fileRef} type="file" accept={IMAGE_TYPES.join(",")} className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
       <div className="flex flex-wrap items-center gap-2">
         <Btn size="sm" kind="soft" icon="download" onClick={() => fileRef.current?.click()} disabled={busy}>
-          {busy ? "Reading…" : value ? "Replace image" : "Upload image"}
+          {busy ? "Preparing…" : value ? "Replace image" : "Upload image"}
         </Btn>
         {value && (
           <Btn size="sm" kind="red" icon="trash" onClick={() => onChange("")}>
@@ -185,6 +217,13 @@ function VariantCard({ v, i, family, admin, canRemove, autoPts, onChange, onRemo
           Remove
         </Btn>
       </div>
+      <div className="grid gap-4 sm:grid-cols-[92px_1fr]">
+        <div className="flex flex-row items-start gap-3 sm:flex-col sm:gap-2">
+          <span className="grid h-[92px] w-[92px] shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">{v.image ? <img src={v.image} alt="" className="h-full w-full object-cover" /> : <span className="text-[10px] text-slate-400">No image</span>}</span>
+          <div className="w-[92px]">
+            <ImageField compact value={v.image} onChange={(img) => onChange({ ...v, image: img })} />
+          </div>
+        </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-12">
         {/* row 1 */}
         <Field label="Variant name *" className="col-span-2 md:col-span-5">
@@ -227,34 +266,12 @@ function VariantCard({ v, i, family, admin, canRemove, autoPts, onChange, onRemo
           </div>
         </div>
 
-        {/* row 3 */}
-        <div className="col-span-2 flex items-start gap-3 md:col-span-12">
-          <span className="grid h-[84px] w-[84px] shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100">{v.image ? <img src={v.image} alt="" className="h-full w-full object-cover" /> : <span className="text-[10px] text-slate-400">No image</span>}</span>
-          <div className="min-w-0 flex-1">
-            <span className={lab}>Image</span>
-            <ImageField value={v.image} onChange={(img) => onChange({ ...v, image: img })} />
-          </div>
-        </div>
+      </div>
       </div>
     </div>
   );
 }
 
-/** Bestseller / New chips. */
-function TagChips({ tags, onChange }: { tags: string[]; onChange: (t: string[]) => void }) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {TAGS.map(([t, label]) => {
-        const on = tags.includes(t);
-        return (
-          <button key={t} type="button" onClick={() => onChange(on ? tags.filter((x) => x !== t) : [...tags, t])} className={cx("h-8 rounded-full px-3 text-[12px] font-bold transition", on ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-500")}>
-            {label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 type StockFilter = "all" | "menu" | "hidden" | "low" | "out";
 
@@ -320,10 +337,6 @@ export default function InventoryPage() {
   const [busy, setBusy] = useState(false);
   const [catEdit, setCatEdit] = useState<{ mode: "new" | "rename"; name: string } | null>(null);
   const [manageCats, setManageCats] = useState(false);
-  /* "Manage stock": type the new count for any products, then save them all at once */
-  const [bulk, setBulk] = useState<Record<string, string> | null>(null);
-  const [bulkQ, setBulkQ] = useState("");
-  const [bulkBusy, setBulkBusy] = useState(false);
   const [renameOf, setRenameOf] = useState<string | null>(null);
   const [renaming, setRenaming] = useState("");
   const [move, setMove] = useState<{ p: Product; dir: "added" | "removed"; qty: string; note: string } | null>(null);
@@ -427,28 +440,6 @@ export default function InventoryPage() {
       },
     ]);
 
-  const bulkChanges = bulk
-    ? s.products.flatMap((p) => {
-        const raw = bulk[p.id];
-        if (raw === undefined || raw.trim() === "") return [];
-        const v = Math.floor(Number(raw));
-        return Number.isFinite(v) && v >= 0 && v !== p.stock ? [{ p, v }] : [];
-      })
-    : [];
-  const saveBulk = async () => {
-    setBulkBusy(true);
-    let done = 0;
-    for (const { p, v } of bulkChanges) {
-      // each product's number is set outright; the screen updates at once and the server is re-read after the last one
-      const r = await act("product.stock", { id: p.id, set: v, note: "Bulk stock update" }, { optimistic: withStock(p.id, () => v) });
-      if (!r.ok) break;
-      done++;
-    }
-    setBulkBusy(false);
-    toast({ kind: done === bulkChanges.length ? "ok" : "err", title: done === bulkChanges.length ? `Stock updated for ${done} product${done === 1 ? "" : "s"}` : `Updated ${done} of ${bulkChanges.length} — the rest weren't saved` });
-    if (done === bulkChanges.length) setBulk(null);
-  };
-
   const addCategory = async () => {
     const name = newCat.trim();
     if (!name) return;
@@ -494,7 +485,7 @@ export default function InventoryPage() {
         oldFamily: form.oldFamily,
         category: form.category,
         description: form.description,
-        tags: form.tags,
+        tags: [], // Bestseller / New tags are no longer used
         variants: form.variants.map((v) => ({ id: v.id, name: v.name.trim(), price: v.price, stock: v.track ? v.stock : null, lowAt: v.lowAt, image: v.image, active: v.active, loyaltyPoints: v.loyaltyPoints })),
       });
       setBusy(false);
@@ -524,11 +515,6 @@ export default function InventoryPage() {
                           {!nested && leftover(p) && <Badge tone="slate">Hidden from sale</Badge>}
                         </p>
                         <p className="mt-0.5 flex flex-wrap gap-1">
-                          {p.tags.map((t) => (
-                            <Badge key={t} tone={t === "bestseller" ? "amber" : "violet"}>
-                              {t}
-                            </Badge>
-                          ))}
                           {p.stock !== null && p.stock <= 0 ? <Badge tone="red">Sold out</Badge> : p.stock !== null && p.stock <= p.lowAt ? <Badge tone="amber">Low</Badge> : null}
                         </p>
                       </div>
@@ -578,9 +564,6 @@ export default function InventoryPage() {
         sub="Only products that are on the menu show up on the guest menu."
         right={
           <span className="flex flex-wrap gap-2">
-            <Btn icon="box" onClick={() => (setBulk({}), setBulkQ(""))} disabled={!s.products.length}>
-              Manage stock
-            </Btn>
             <Btn icon="download" onClick={exportProducts} disabled={!s.products.length}>
               Download Excel
             </Btn>
@@ -787,76 +770,6 @@ export default function InventoryPage() {
         )}
       </Modal>
 
-      <Modal
-        open={bulk !== null}
-        onClose={() => !bulkBusy && setBulk(null)}
-        wide
-        title="Manage stock"
-        footer={
-          <>
-            <span className="mr-auto self-center text-[13px] text-slate-500">{bulkChanges.length ? `${bulkChanges.length} change${bulkChanges.length === 1 ? "" : "s"} to save` : "Type a new count for any product"}</span>
-            <Btn disabled={bulkBusy} onClick={() => setBulk(null)}>
-              Cancel
-            </Btn>
-            <Btn kind="red" disabled={bulkBusy || !bulkChanges.length} onClick={saveBulk}>
-              {bulkBusy ? "Saving…" : `Save ${bulkChanges.length || ""} change${bulkChanges.length === 1 ? "" : "s"}`}
-            </Btn>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <SearchBox value={bulkQ} onChange={setBulkQ} placeholder="Find a product…" />
-          <p className="text-[12px] text-slate-500">Type the count you now have. Leave a row empty to keep it. Products that aren&apos;t tracked start being tracked when you give them a number. Every change goes into the stock movement log.</p>
-          <div className="adm-scroll max-h-[420px] overflow-auto rounded-xl border border-slate-100">
-            <table className="w-full min-w-[480px] text-[13px]">
-              <thead className="sticky top-0 bg-slate-50 text-[10.5px] font-bold uppercase tracking-[0.1em] text-slate-500">
-                <tr>
-                  <th className="px-3 py-2 text-left">Product</th>
-                  <th className="px-3 py-2 text-right">Now</th>
-                  <th className="px-3 py-2 text-right">New count</th>
-                  <th className="px-3 py-2 text-right">Change</th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.products
-                  .filter((p) => !bulkQ || `${p.name} ${p.category}`.toLowerCase().includes(bulkQ.toLowerCase()))
-                  .map((p) => {
-                    const raw = bulk?.[p.id] ?? "";
-                    const v = Math.floor(Number(raw));
-                    const has = raw.trim() !== "" && Number.isFinite(v) && v >= 0;
-                    const diff = has && p.stock !== null ? v - p.stock : null;
-                    return (
-                      <tr key={p.id} className={cx("border-t border-slate-100", has && v !== p.stock && "bg-amber-50/50")}>
-                        <td className="px-3 py-2">
-                          <b className="block text-slate-900">{p.name}</b>
-                          <span className="text-[11.5px] text-slate-500">{p.category}</span>
-                        </td>
-                        <td className={cx("adm-num px-3 py-2 text-right font-semibold", p.stock !== null && p.stock <= 0 ? "text-red-600" : p.stock !== null && p.stock <= p.lowAt ? "text-amber-600" : "text-slate-700")}>{p.stock === null ? <span className="text-slate-400">Not tracked</span> : p.stock}</td>
-                        <td className="px-3 py-2 text-right">
-                          <div className="ml-auto w-24">
-                            <input
-                              className={cx(inputCls, "h-9 w-full px-2.5 text-right")}
-                              type="number"
-                              min={0}
-                              step={1}
-                              inputMode="numeric"
-                              value={raw}
-                              placeholder={p.stock === null ? "Track…" : String(p.stock)}
-                              onChange={(e) => setBulk({ ...(bulk ?? {}), [p.id]: e.target.value })}
-                              aria-label={`New stock for ${p.name}`}
-                            />
-                          </div>
-                        </td>
-                        <td className={cx("adm-num px-3 py-2 text-right font-bold", diff === null ? "text-slate-300" : diff > 0 ? "text-emerald-700" : diff < 0 ? "text-red-600" : "text-slate-400")}>{diff === null ? (has && p.stock === null ? "tracking on" : "—") : diff > 0 ? `+${diff}` : diff}</td>
-                      </tr>
-                    );
-                  })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </Modal>
-
       <Modal open={manageCats} onClose={() => setManageCats(false)} title="Manage categories" footer={<Btn onClick={() => setManageCats(false)}>Done</Btn>}>
         <div className="mb-3 flex gap-2">
           <input className={inputCls} value={newCat} maxLength={40} placeholder="New category, e.g. Shakes" onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addCategory()} />
@@ -998,8 +911,8 @@ export default function InventoryPage() {
               )}
                 </>
               )}
-              <Field label="Description" className="sm:col-span-2">
-                <textarea className={cx(inputCls, "h-20 resize-none py-3")} maxLength={240} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="One line that makes it irresistible." />
+              <Field label="Description" className={form.hasVariants ? undefined : "sm:col-span-2"}>
+                <textarea className={cx(inputCls, form.hasVariants ? "h-[70px] resize-none py-2.5" : "h-20 resize-none py-3")} maxLength={240} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="One line that makes it irresistible." />
               </Field>
               {!form.hasVariants ? (
                 <Field label="Image" className="sm:col-span-2" hint="Upload one photo (JPEG, PNG, WebP or GIF, up to 4 MB) or paste a link.">
@@ -1025,7 +938,6 @@ export default function InventoryPage() {
                     <Icon name="plus" size={14} /> Add variant
                   </button>
                   {form.oldFamily && <p className="text-[12px] text-slate-500">A variant you remove here is deleted when you save, together with its stock history. Past bills keep their copy.</p>}
-                  <TagChips tags={form.tags} onChange={(t) => setForm({ ...form, tags: t })} />
                 </div>
               )}
             </div>
@@ -1038,7 +950,6 @@ export default function InventoryPage() {
                   Show on menu
                   <Switch on={form.active} onChange={(v) => setForm({ ...form, active: v })} label="Show on menu" />
                 </label>
-                <TagChips tags={form.tags} onChange={(t) => setForm({ ...form, tags: t })} />
               </div>
             )}
           </div>

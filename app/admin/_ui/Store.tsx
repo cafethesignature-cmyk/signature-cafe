@@ -210,8 +210,10 @@ export function AdminProvider({ initial, role, children }: { initial: AdminState
           return { ok: false, error: d.error ?? "Signed out" };
         }
         if (!r.ok) {
-          toast({ kind: "err", title: d.error ?? "Something went wrong." });
-          return { ok: false, error: d.error ?? "error" };
+          /* 413: the request was bigger than the server accepts (usually large photos) — say so instead of a vague error */
+          const why = d.error ?? (r.status === 413 ? "That's too much to save at once — use smaller photos." : "Something went wrong.");
+          toast({ kind: "err", title: why });
+          return { ok: false, error: why };
         }
         ok = true;
         if (!fast) await poll();

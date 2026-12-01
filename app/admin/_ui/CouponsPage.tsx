@@ -329,10 +329,10 @@ function SendCoupon({ coupon: c, onClose }: { coupon: Coupon; onClose: () => voi
   const rules = [c.minOrder ? `on orders of ${rupee(c.minOrder)}+` : "", c.expiresAt ? `valid till ${ddmmyyyy(c.expiresAt)}` : ""].filter(Boolean).join(", ");
   const message = [
     `Hi${who ? ` ${who}` : ""}! 🎉`,
-    `Here's a *${c.percent}% OFF* coupon from *${shop}*${rules ? ` (${rules})` : ""}.`,
+    `Here's a *${c.percent}% OFF* coupon from *${shop}* 🎁${rules ? ` (${rules})` : ""}.`,
     "",
-    `Code: *${c.code}*`,
-    "Show it at billing, or enter it when you order from your phone.",
+    `🎟️ Code: *${c.code}*`,
+    "Show it at billing to enjoy your discount ☕✨",
   ];
 
   const record = async (via: "whatsapp" | "pdf") => {

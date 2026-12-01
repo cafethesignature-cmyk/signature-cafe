@@ -448,6 +448,8 @@ export async function adminState(): Promise<AdminState> {
       theme: cleanTheme({ accent: st[0]?.themeAccent, dark: st[0]?.themeDark, light: st[0]?.themeLight }),
       packagingCharge: st[0]?.packagingCharge ?? 0,
       packagingPer: st[0]?.packagingPer === "item" ? "item" : "bill",
+      gstRate: st[0]?.gstRate ?? 9,
+      gstDefault: st[0]?.gstDefault ?? false,
     },
     products: prods.map((p) => ({ ...p, image: imgLink(p.id, p.updatedAt, p.image) })),
     sessions: sess,
@@ -827,8 +829,8 @@ async function createBill(tx: Tx, a: Args, actor = "admin"): Promise<Bill> {
   const manualType = a.manualType === "percent" ? "percent" : "amount";
   const manualValue = Math.max(0, num(a.manualValue) || 0);
   const isGst = a.isGst === true;
-  const gstRaw = num(a.gstPercent);
-  if (isGst && !(gstRaw >= 0 && gstRaw <= 100)) throw new ApiError("GST should be between 0 and 100%.");
+  // GST bills always use the one rate set in Settings → GST, whatever the browser sent
+  const gstRaw = isGst ? ((await first(tx.select({ r: settings.gstRate }).from(settings).where(eq(settings.id, 1))))?.r ?? 9) : 0;
   const phone = mobile(a.customerPhone);
   if (phone === null) throw new ApiError("Customer mobile should be a 10-digit number.");
   const billPhone = phone || s?.customerPhone;
@@ -1238,6 +1240,12 @@ export async function runOp(tx: Tx, op: string, a: Args, role: string): Promise<
           patch.packagingCharge = round2(v);
         }
         if (a.packagingPer !== undefined) patch.packagingPer = a.packagingPer === "item" ? "item" : "bill";
+        if (a.gstRate !== undefined) {
+          const v = num(a.gstRate);
+          if (!(v >= 0 && v <= 100)) throw new ApiError("GST rate should be between 0 and 100%.");
+          patch.gstRate = round2(v);
+        }
+        if (a.gstDefault !== undefined) patch.gstDefault = a.gstDefault === true;
         if (a.printFormat !== undefined) {
           if (!["thermal3", "thermal2", "A3", "A4", "A5"].includes(String(a.printFormat))) throw new ApiError("Choose a valid paper size.");
           patch.printFormat = String(a.printFormat);

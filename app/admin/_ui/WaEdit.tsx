@@ -78,5 +78,5 @@ export function WaEdit({ text, to, onSend, label, className, disabled }: { text:
   );
 }
 
-/** Opens a WhatsApp chat in a new tab (wa.me / api links are built by the caller). */
+/** Opens a WhatsApp chat in a new tab (the link is built by the caller). */
 export const openWa = (href: string) => window.open(href, "_blank", "noopener,noreferrer");

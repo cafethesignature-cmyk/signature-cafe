@@ -12,6 +12,8 @@ export type CouponCardData = {
   /** shown on the card when the coupon is locked to this customer */
   lockedTo?: string;
   link?: string;
+  /** logo to print on the card (defaults to the built-in logo) */
+  logo?: string;
 };
 
 const W = 1200;
@@ -39,39 +41,56 @@ function fit(g: CanvasRenderingContext2D, text: string, font: (px: number) => st
   while (px > 14 && g.measureText(text).width > maxW) g.font = font((px -= 2));
 }
 
-export function drawCoupon(d: CouponCardData): HTMLCanvasElement {
+/* A premium gift card: an onyx ticket with a fine gold frame, the shop's logo, serif type,
+   the code in a gold-dashed box, and a gold tear-off stub. Colours default to Onyx & gold. */
+export function drawCoupon(d: CouponCardData, logo?: HTMLImageElement | null): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = W;
   c.height = H;
   const g = c.getContext("2d")!;
+  const serif = (px: number, w = 600, it = false) => `${it ? "italic " : ""}${w} ${px}px Georgia, "Times New Roman", serif`;
   const sans = (px: number, w = 700) => `${w} ${px}px "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif`;
-  const mono = (px: number) => `800 ${px}px ui-monospace, "SF Mono", Consolas, "Courier New", monospace`;
+  const mono = (px: number) => `700 ${px}px ui-monospace, "SF Mono", Consolas, "Courier New", monospace`;
+  const GOLD = "#c9a24a", GOLD_DEEP = "#9a7420", CREAM = "#f6f1e2", INK = "#0d0d0d";
+  const spaced = (t: string, sp: number) => t.split("").join(String.fromCharCode(8202).repeat(sp));
 
-  g.fillStyle = "#f8fafc";
+  g.fillStyle = CREAM;
   g.fillRect(0, 0, W, H);
 
   // ticket
-  const x = 40, y = 40, w = W - 80, h = H - 80, stub = 360;
-  roundRect(g, x, y, w, h, 36);
-  g.fillStyle = "#0f172a";
+  const x = 40, y = 40, w = W - 80, h = H - 80, stub = 330;
+  roundRect(g, x, y, w, h, 34);
+  const bg = g.createRadialGradient(x + w * 0.3, y, 40, x + w * 0.3, y + h * 0.6, w * 0.8);
+  bg.addColorStop(0, "#2a241a");
+  bg.addColorStop(1, INK);
+  g.fillStyle = bg;
   g.fill();
-  // stub on the right
+  // gold stub on the right
   g.save();
-  roundRect(g, x, y, w, h, 36);
+  roundRect(g, x, y, w, h, 34);
   g.clip();
-  g.fillStyle = "#9a7420";
+  const sg = g.createLinearGradient(x + w - stub, y, x + w, y + h);
+  sg.addColorStop(0, "#d8b45c");
+  sg.addColorStop(0.55, GOLD);
+  sg.addColorStop(1, GOLD_DEEP);
+  g.fillStyle = sg;
   g.fillRect(x + w - stub, y, stub, h);
   g.restore();
-  // perforation notches
-  g.fillStyle = "#f8fafc";
+  // fine gold frame inside the dark part
+  g.strokeStyle = "rgba(201,162,74,.55)";
+  g.lineWidth = 2;
+  roundRect(g, x + 18, y + 18, w - stub - 36, h - 36, 22);
+  g.stroke();
+  // perforation notches + dashed tear line
+  g.fillStyle = CREAM;
   for (const ny of [y, y + h]) {
     g.beginPath();
-    g.arc(x + w - stub, ny, 26, 0, Math.PI * 2);
+    g.arc(x + w - stub, ny, 24, 0, Math.PI * 2);
     g.fill();
   }
-  g.strokeStyle = "rgba(255,255,255,.55)";
+  g.strokeStyle = "rgba(13,13,13,.35)";
   g.lineWidth = 3;
-  g.setLineDash([12, 12]);
+  g.setLineDash([10, 12]);
   g.beginPath();
   g.moveTo(x + w - stub, y + 40);
   g.lineTo(x + w - stub, y + h - 40);
@@ -79,36 +98,46 @@ export function drawCoupon(d: CouponCardData): HTMLCanvasElement {
   g.setLineDash([]);
 
   // left side
-  const lx = x + 60;
-  const lw = w - stub - 120;
+  const lx = x + 70;
+  const lw = w - stub - 140;
   g.textBaseline = "alphabetic";
-  g.fillStyle = "#fca5a5";
-  g.font = sans(26, 800);
-  fit(g, d.shopName.toUpperCase(), (px) => sans(px, 800), 26, lw);
-  g.fillText(d.shopName.toUpperCase(), lx, y + 82);
+  let top = y + 70;
+  if (logo && logo.naturalWidth) {
+    const lh = 78, lwid = Math.min(lw * 0.5, (logo.naturalWidth / logo.naturalHeight) * lh);
+    g.drawImage(logo, lx, top - 8, lwid, (lwid / logo.naturalWidth) * logo.naturalHeight);
+    top += 92;
+  } else {
+    g.fillStyle = GOLD;
+    fit(g, spaced(d.shopName.toUpperCase(), 2), (px) => serif(px, 600), 28, lw);
+    g.fillText(spaced(d.shopName.toUpperCase(), 2), lx, top + 18);
+    top += 50;
+  }
+  g.fillStyle = "rgba(246,241,226,.85)";
+  const gift = d.customerName ? `A gift for ${d.customerName}` : "A gift for you";
+  fit(g, gift, (px) => serif(px, 400, true), 34, lw);
+  g.fillText(gift, lx, top + 20);
 
-  g.fillStyle = "#ffffff";
-  fit(g, d.customerName ? `A gift for ${d.customerName}` : "A gift for you", (px) => sans(px, 600), 30, lw);
-  g.fillText(d.customerName ? `A gift for ${d.customerName}` : "A gift for you", lx, y + 128);
-
-  g.font = sans(150, 900);
-  fit(g, `${d.percent}% OFF`, (px) => sans(px, 900), 150, lw);
-  g.fillText(`${d.percent}% OFF`, lx, y + 290);
+  const og = g.createLinearGradient(lx, top + 40, lx, top + 170);
+  og.addColorStop(0, "#e7c877");
+  og.addColorStop(1, GOLD_DEEP);
+  g.fillStyle = og;
+  fit(g, `${d.percent}% OFF`, (px) => serif(px, 700), 136, lw);
+  g.fillText(`${d.percent}% OFF`, lx, top + 160);
 
   // code box
-  const by = y + 330;
-  roundRect(g, lx, by, lw, 104, 18);
-  g.fillStyle = "rgba(255,255,255,.06)";
+  const by = top + 190;
+  roundRect(g, lx, by, lw, 92, 16);
+  g.fillStyle = "rgba(201,162,74,.08)";
   g.fill();
-  g.strokeStyle = "rgba(255,255,255,.45)";
-  g.lineWidth = 3;
-  g.setLineDash([14, 10]);
+  g.strokeStyle = "rgba(201,162,74,.8)";
+  g.lineWidth = 2.5;
+  g.setLineDash([12, 9]);
   g.stroke();
   g.setLineDash([]);
-  g.fillStyle = "#ffffff";
-  fit(g, d.code, mono, 64, lw - 60);
+  g.fillStyle = "#f3dc9c";
+  fit(g, spaced(d.code, 1), mono, 58, lw - 60);
   g.textAlign = "center";
-  g.fillText(d.code, lx + lw / 2, by + 74);
+  g.fillText(spaced(d.code, 1), lx + lw / 2, by + 64);
   g.textAlign = "left";
 
   const rules = [
@@ -116,25 +145,38 @@ export function drawCoupon(d: CouponCardData): HTMLCanvasElement {
     d.expiresAt ? `Valid till ${ddmmyyyy(d.expiresAt)}` : "No expiry",
     d.lockedTo ? `Only for ${d.lockedTo}` : "",
   ].filter(Boolean);
-  g.fillStyle = "#cbd5e1";
-  g.font = sans(25, 600);
-  rules.forEach((r, i) => g.fillText(`•  ${r}`, lx, by + 150 + i * 36));
+  g.fillStyle = "rgba(246,241,226,.7)";
+  g.font = sans(22, 500);
+  g.fillText(rules.join("   ·   "), lx, by + 132);
 
   // stub
   const sx = x + w - stub / 2;
   g.textAlign = "center";
-  g.fillStyle = "#ffffff";
-  g.font = sans(26, 800);
-  g.fillText("COUPON CODE", sx, y + 130);
-  g.font = sans(120, 900);
-  g.fillText("%", sx, y + 300);
-  g.font = sans(24, 600);
-  ["Show this code", "at billing, or enter", "it when you order", "from your phone."].forEach((t, i) => g.fillText(t, sx, y + 400 + i * 34));
-  g.font = sans(18, 500);
-  g.fillStyle = "rgba(255,255,255,.8)";
-  g.fillText("Applies to the item subtotal", sx, y + h - 36);
+  g.fillStyle = INK;
+  g.font = sans(20, 800);
+  g.fillText(spaced("GIFT COUPON", 3), sx, y + 110);
+  g.font = serif(150, 700);
+  g.fillText("%", sx, y + 290);
+  g.font = serif(26, 400, true);
+  ["Show this code", "at billing to enjoy", "your discount"].forEach((t, i) => g.fillText(t, sx, y + 380 + i * 36));
+  g.font = sans(17, 600);
+  g.fillStyle = "rgba(13,13,13,.7)";
+  g.fillText("Applies to the item subtotal", sx, y + h - 40);
   g.textAlign = "left";
   return c;
+}
+
+/** The shop logo for the card, or null if it can't be loaded (the shop name is printed instead). */
+async function loadLogo(src = "/logo.png"): Promise<HTMLImageElement | null> {
+  try {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = src;
+    await img.decode();
+    return img;
+  } catch {
+    return null;
+  }
 }
 
 const enc = new TextEncoder();
@@ -174,7 +216,7 @@ function jpegToPdf(jpeg: Uint8Array, pw: number, ph: number, iw: number, ih: num
 }
 
 export async function couponPdf(d: CouponCardData): Promise<File> {
-  const c = drawCoupon(d);
+  const c = drawCoupon(d, await loadLogo(d.logo));
   const blob = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't draw the coupon."))), "image/jpeg", 0.92));
   const jpeg = new Uint8Array(await blob.arrayBuffer());
   const pdf = jpegToPdf(jpeg, Math.round(W * 0.5), Math.round(H * 0.5), W, H);

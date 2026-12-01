@@ -21,7 +21,8 @@ export const MSG_LABEL: Record<string, string> = {
   adjust: "Points adjusted",
 };
 
-export const waUrl = (m: Pick<LoyaltyMessage, "phone" | "text">) => `https://wa.me/${m.phone}?text=${encodeURIComponent(m.text)}`;
+/* api.whatsapp.com/send, not wa.me: the wa.me redirect garbles emojis into "�". */
+export const waUrl = (m: Pick<LoyaltyMessage, "phone" | "text">) => `https://api.whatsapp.com/send?phone=${m.phone}&text=${encodeURIComponent(m.text.normalize("NFC"))}`;
 
 /** Opens WhatsApp with a message and records that staff did so. */
 export function useSendMessage(onDone?: (m: LoyaltyMessage) => void) {

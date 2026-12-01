@@ -32,7 +32,6 @@ const tenDigits = (v: string) => {
 const okPhone = (p: string) => /^[6-9]\d{9}$/.test(p);
 const sigOf = (f: FloorTab) => f.orders.map((o) => o.id + o.status).join("|");
 
-const DEFAULT_GST = "18";
 
 /** The bill being typed. It lives outside the component, so going to another page and coming back to Billing finds
     everything as it was — it is only cleared when the bill is saved (or the cashier clears it). */
@@ -82,8 +81,8 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
   const [pack, setPack] = useState<string | null>(d?.pack ?? null);
   const [firstKey] = useState(() => d?.billKey || newBillKey());
   const billKey = useRef(firstKey);
-  const [isGst, setIsGst] = useState(d?.isGst ?? false);
-  const [gstPct, setGstPct] = useState(d?.gstPct ?? DEFAULT_GST);
+  const [isGst, setIsGst] = useState(d?.isGst ?? s.settings.gstDefault);
+  const gstPct = String(s.settings.gstRate); // fixed — set in Settings → GST
   const [pay, setPay] = useState<PayMethod>(d?.pay ?? "cash");
   const [received, setReceived] = useState(d?.received ?? "");
   const [splitCash, setSplitCash] = useState(d?.splitCash ?? "");
@@ -225,8 +224,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     setExtra("");
     setOrderType("dine_in");
     setPack(null);
-    setIsGst(false);
-    setGstPct(DEFAULT_GST);
+    setIsGst(s.settings.gstDefault);
     setPay("cash");
     setReceived("");
     setSplitCash("");
@@ -311,15 +309,15 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Couldn't make the payment link.");
       const text = [
-        `Hi ${(name || "there").split(" ")[0]}! Your bill at ${d.shopName} is ${rupee(amount)}.`,
+        `Hi ${(name || "there").split(" ")[0]}! 👋 Your bill at *${d.shopName}* is *${rupee(amount)}* ☕`,
         "",
-        `Pay by UPI: ${d.url}`,
-        `Pay to: ${d.upiName}`,
-        `UPI ID: ${d.upiId}`,
-        ...(d.upiPhone ? [`GPay number: ${d.upiPhone.slice(0, 5)} ${d.upiPhone.slice(5)}`] : []),
-        `Amount: ${rupee(amount)}`,
+        `💳 Pay by UPI: ${d.url}`,
+        `🏪 Pay to: ${d.upiName}`,
+        `🆔 UPI ID: ${d.upiId}`,
+        ...(d.upiPhone ? [`📱 GPay number: ${d.upiPhone.slice(0, 5)} ${d.upiPhone.slice(5)}`] : []),
+        `💰 Amount: ${rupee(amount)}`,
         "",
-        "After paying, please show the confirmation at the counter.",
+        "After paying, please show the confirmation at the counter. Thank you! 🙏",
       ].join("\n");
       if (edit) return setPayDraft(text); // staff edit it first; sending from the editor marks it as sent
       if (w) w.location.href = waLink(phone, text);
@@ -632,6 +630,10 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
                 <dd>{mode === "tab" ? <Badge tone="red">Customer tab</Badge> : <Badge tone="green">Counter</Badge>}</dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-3">
+                <dt className="font-bold uppercase tracking-[0.12em] text-slate-400">Order type</dt>
+                <dd>{orderType === "takeaway" ? <Badge tone="amber">Takeaway</Badge> : <Badge tone="sky">Dine-in</Badge>}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-3">
                 <dt className="font-bold uppercase tracking-[0.12em] text-slate-400">Customer</dt>
                 <dd className="truncate font-semibold text-slate-800">{name || "-"}</dd>
               </div>
@@ -804,8 +806,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
                     GST <span className="text-[10px] font-bold uppercase tracking-wide text-amber-800/70">(added)</span>
                   </span>
                   <span className="flex items-center gap-2">
-                    <input type="number" min={0} max={100} step="0.1" inputMode="decimal" className="h-10 w-20 rounded-lg border border-slate-300 px-3 text-right text-[14px] font-bold outline-none focus:border-slate-400" value={gstPct} onChange={(e) => setGstPct(e.target.value)} aria-label="GST percent" />
-                    <span className="text-slate-600">%</span>
+                    <span className="rounded-lg bg-slate-100 px-3 py-2 text-[14px] font-bold text-slate-800" title="Set in Settings → GST">{gstPct}%</span>
                     <b className="adm-num w-24 text-right font-semibold text-slate-700">{rupee(calc.gstAmount)}</b>
                   </span>
                 </div>

@@ -15,15 +15,15 @@ const NONE: PurchaseStats = { orders: 0, visits: 0, spent: 0, aov: 0, first: nul
 
 /** Suggested wording for each group — the owner can change it before sending. */
 const WORDS: Record<Segment | "all", string> = {
-  all: "Hi {name}! Thank you for being part of {shop}. See you again soon!",
-  new: "Hi {name}! Welcome to {shop} — we loved having you. Your loyalty points are waiting for your next visit!",
-  regular: "Hi {name}! Thanks for being a regular at {shop}. Keep collecting points for free gifts!",
-  frequent: "Hi {name}! You are one of our most frequent visitors at {shop} — thank you! Check your points for a free gift.",
-  high_value: "Hi {name}! Thank you for your support — we have something special for you at {shop}. Ask at the counter!",
-  vip: "Hi {name}! You are a VIP at {shop}. Thank you! Visit us soon for a little surprise.",
-  at_risk: "Hi {name}! We haven't seen you at {shop} for a while. Come back — your loyalty points are waiting!",
-  inactive: "Hi {name}! We miss you at {shop}. Visit us soon and use your loyalty points!",
-  lost: "Hi {name}! It's been a long time. {shop} would love to see you again — your points are still safe!",
+  all: "Hi {name}! 👋 Thank you for being part of the {shop} family 💛 See you again soon! ☕",
+  new: "Hi {name}! 🎉 Welcome to {shop} — we loved having you! Your loyalty points are waiting for your next visit 🎁",
+  regular: "Hi {name}! ☕ Thanks for being a regular at {shop} 💛 Keep collecting points for free treats 🎁",
+  frequent: "Hi {name}! 🌟 You're one of our most frequent visitors at {shop} — thank you! Check your points for a free gift 🎁",
+  high_value: "Hi {name}! 💛 Thank you for your support — we have something special for you at {shop}. Ask at the counter! ✨",
+  vip: "Hi {name}! 👑 You're a VIP at {shop}. Thank you! Visit us soon for a little surprise 🎁",
+  at_risk: "Hi {name}! 👋 We haven't seen you at {shop} for a while. Come back soon — your loyalty points are waiting ☕✨",
+  inactive: "Hi {name}! 💛 We miss you at {shop}! Visit us soon and use your loyalty points 🎁",
+  lost: "Hi {name}! 🥹 It's been a long time. {shop} would love to see you again — your points are still safe ☕💛",
 };
 
 /* Customer CRM: who your customers are, from their paid bills. Each loyalty customer falls into one group (new, regular,

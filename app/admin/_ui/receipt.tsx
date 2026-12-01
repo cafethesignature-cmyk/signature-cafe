@@ -7,12 +7,14 @@ import { fmtDateTime } from "./kit";
 export const invoiceUrl = (b: Bill, publicUrl = "") => `${(publicUrl || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "")}/invoice/${b.id}`;
 
 export function billText(b: Bill, shop: string, publicUrl = "") {
+  const first = b.customerName && b.customerName !== "Walk-in customer" ? b.customerName.trim().split(" ")[0] : "";
   const L = [
-    `*${shop}*`,
-    `Invoice: ${b.invoiceNo}`,
-    `Date: ${fmtDateTime(b.createdAt)}`,
+    `Hi${first ? ` ${first}` : ""}! 👋 Thank you for visiting *${shop}* ☕✨`,
+    "Here is your bill:",
+    "",
+    `🧾 Invoice: ${b.invoiceNo}`,
+    `📅 ${fmtDateTime(b.createdAt)}`,
     `${b.source === "tab" ? "Order from phone" : "Counter bill"} · ${ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}`,
-    b.customerName ? `Customer: ${b.customerName}` : "",
     "------------------------------",
     ...b.items.map((i) => (i.free ? `${i.qty} × ${i.name} — FREE GIFT ₹0` : `${i.qty} × ${i.name} — ${rupee(i.price * i.qty)}`)),
     "------------------------------",
@@ -27,19 +29,20 @@ export function billText(b: Bill, shop: string, publicUrl = "") {
     b.isGst ? `CGST (${gstSplit(b.gstPercent, b.gstAmount).rate}%): ${rupee(gstSplit(b.gstPercent, b.gstAmount).cgst)}` : "",
     b.isGst ? `SGST (${gstSplit(b.gstPercent, b.gstAmount).rate}%): ${rupee(gstSplit(b.gstPercent, b.gstAmount).sgst)}` : "",
     b.isGst ? `Total GST (${b.gstPercent}%): ${rupee(b.gstAmount)}` : "",
-    `*Grand total: ${rupee(b.total)}*`,
-    `Paid by ${payLabel(b)}`,
+    `💰 *Grand total: ${rupee(b.total)}*`,
+    `✅ Paid by ${payLabel(b)}`,
     b.payment === "split" ? `  ${payParts(b).map(([m, n]) => `${m} ${rupee(n)}`).join(" · ")}` : "",
-    ...(loyaltySummary(b) ? ["Loyalty summary", ...loyaltySummary(b)!.map(([k, v]) => `  ${k}: ${v}`)] : []),
+    ...(loyaltySummary(b) ? ["", "🎁 Loyalty summary", ...loyaltySummary(b)!.map(([k, v]) => `  ${k}: ${v}`)] : []),
     "",
-    `View your invoice: ${invoiceUrl(b, publicUrl)}`,
+    `📄 View your invoice: ${invoiceUrl(b, publicUrl)}`,
     "",
-    "Thank you for visiting — see you again soon!",
+    "Thank you — see you again soon! 💛",
   ];
   return L.filter((l, i) => l !== "" || i >= L.length - 4).join("\n");
 }
 
-export const waLink = (phone: string, text: string) => `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${encodeURIComponent(text)}`;
+/* api.whatsapp.com/send, not wa.me: the wa.me redirect garbles emojis into "�". */
+export const waLink = (phone: string, text: string) => `https://api.whatsapp.com/send?phone=${phone.length === 10 ? `91${phone}` : phone}&text=${encodeURIComponent(text.normalize("NFC"))}`;
 
 /* ---------- print formats ---------- */
 /** Thermal rolls are named by width (2" ≈ 58mm paper, 3" ≈ 80mm paper); sheets by paper size. */

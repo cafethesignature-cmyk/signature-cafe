@@ -145,13 +145,13 @@ export const DEFAULT_CONFIG: LoyaltyConfig = {
     enabled: true,
     events: { enrol: true, earned: true, redeemed: true, unlock: true, claimed: true, milestone: true, adjust: true },
     templates: {
-      enrol: "Welcome to {shop}, {name}! You are now part of our loyalty programme. Start collecting points and enjoy free gifts and rewards. {wallet}",
-      earned: "Thank you for visiting {shop}! You earned {points} loyalty points on bill {bill}. Your available balance is {balance} points.",
-      redeemed: "You redeemed {points} points and received a ₹{discount} discount on bill {bill}. Your remaining balance is {balance} points.",
-      unlock: "Congratulations {name}! You have unlocked a FREE {reward} with your loyalty points. Visit {shop} and claim your reward.",
-      claimed: "Enjoy your FREE {quantity} × {reward}! It was added to bill {bill} at {shop}. Your reward has been claimed.",
-      milestone: "Congratulations {name}! You reached the {amount} spending milestone and unlocked a FREE {reward}. Visit {shop} and claim it on your next bill.",
-      adjust: "Hi {name}, your {shop} loyalty points were updated by {points} points ({reason}). Your new balance is {balance} points.",
+      enrol: "Welcome to {shop}, {name}! 🎉 You're now part of our loyalty family 💛 Collect points on every bill and unlock free treats 🎁 {wallet}",
+      earned: "Thank you for visiting {shop}, {name}! ☕✨ You earned *{points} points* on bill {bill}. Your balance is now *{balance} points* 🎁",
+      redeemed: "Hi {name}! 🎉 You redeemed {points} points and saved *₹{discount}* on bill {bill}. Remaining balance: *{balance} points* 💛",
+      unlock: "Congratulations {name}! 🥳 You've unlocked a *FREE {reward}* with your loyalty points 🎁 Visit {shop} and claim your treat ☕",
+      claimed: "Enjoy your *FREE {quantity} × {reward}*, {name}! 🎁 It was added to bill {bill} at {shop}. Thank you for being with us 💛",
+      milestone: "Congratulations {name}! 🎉 You reached the {amount} spending milestone and unlocked a *FREE {reward}* 🎁 Claim it at {shop} on your next visit ☕",
+      adjust: "Hi {name}! 👋 Your {shop} loyalty points were updated by {points} points ({reason}). Your new balance is *{balance} points* 💛",
     },
   },
   crm: { newDays: 30, regularVisits: 3, frequentVisits: 6, frequentDays: 90, highValue: 5000, vipSpend: 15000, atRiskDays: 30, inactiveDays: 60, lostDays: 90 },
@@ -214,8 +214,16 @@ export function sanitizeConfig(raw: unknown): LoyaltyConfig {
   for (let k = 1; k < tiers.length; k++) if (tiers[k].min <= tiers[k - 1].min) tiers[k].min = tiers[k - 1].min + 1;
   const mg = obj(r.messages);
   const mt = obj(mg.templates);
-  /* wordings that shipped before the programme was simplified: a saved copy of one of these just means "never edited" */
+  /* wordings that shipped earlier (before the programme was simplified, and before the emoji versions):
+     a saved copy of one of these just means "never edited", so the current wording is used */
   const OLD_WORDING = [
+    "Welcome to {shop}, {name}! You are now part of our loyalty programme. Start collecting points and enjoy free gifts and rewards. {wallet}",
+    "Thank you for visiting {shop}! You earned {points} loyalty points on bill {bill}. Your available balance is {balance} points.",
+    "You redeemed {points} points and received a ₹{discount} discount on bill {bill}. Your remaining balance is {balance} points.",
+    "Congratulations {name}! You have unlocked a FREE {reward} with your loyalty points. Visit {shop} and claim your reward.",
+    "Enjoy your FREE {quantity} × {reward}! It was added to bill {bill} at {shop}. Your reward has been claimed.",
+    "Congratulations {name}! You reached the {amount} spending milestone and unlocked a FREE {reward}. Visit {shop} and claim it on your next bill.",
+    "Hi {name}, your {shop} loyalty points were updated by {points} points ({reason}). Your new balance is {balance} points.",
     "Hi {name}! You used {points} loyalty points at {shop} on {date}. Your balance is {balance} pts. {wallet}",
     "Hi {name}, your {shop} loyalty points were updated by {points} pts ({reason}). New balance: {balance} pts. {wallet}",
   ];

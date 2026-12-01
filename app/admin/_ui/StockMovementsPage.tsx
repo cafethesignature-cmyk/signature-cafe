@@ -65,8 +65,8 @@ export default function StockMovementsPage() {
       const d: StockLedger & { error?: string } = await r.json();
       if (!r.ok) throw new Error(d.error);
       if (!d.rows.length) return toast({ kind: "info", title: "Nothing to download", body: "No stock movements match these filters." });
-      const head = ["Date", "Time", "Product", "Type", "Change", "Balance after", "Reason", "Reference"];
-      const body = d.rows.map((m) => [fmtDate(m.createdAt), fmtTime(m.createdAt), m.productName, TYPE[m.type][0], m.qty, m.balanceAfter, m.note, m.ref]);
+      const head = ["Date", "Time", "Product", "Type", "Change", "Balance after", "Reason"];
+      const body = d.rows.map((m) => [fmtDate(m.createdAt), fmtTime(m.createdAt), m.productName, TYPE[m.type][0], m.qty, m.balanceAfter, m.note]);
       downloadExcel(`stock-movement-${new Date().toISOString().slice(0, 10)}.xlsx`, [{ name: "Stock movement", rows: [head, ...body] }]);
       toast({ kind: "ok", title: `Downloaded ${d.rows.length} movement${d.rows.length === 1 ? "" : "s"}`, body: d.total > d.rows.length ? `Latest ${d.rows.length} of ${d.total} — narrow the dates to get the rest.` : undefined });
     } catch {

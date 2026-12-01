@@ -59,6 +59,9 @@ export const settings = pgTable("settings", {
   /** Takeaway packaging: the amount Billing fills in, charged per bill or per item. */
   packagingCharge: money("packaging_charge").notNull().default(0),
   packagingPer: text("packaging_per").$type<"bill" | "item">().notNull().default("bill"),
+  /** GST: one fixed rate for every GST bill, and whether Billing starts each bill as a GST invoice. */
+  gstRate: money("gst_rate").notNull().default(9),
+  gstDefault: boolean("gst_default").notNull().default(false),
 });
 
 /** Single row (id = 1): the change counter the admin panel polls, and the order-number sequence. */

@@ -25,8 +25,8 @@ export function InvoiceActions({ invoiceNo, shop, customerName, customerPhone, t
   };
 
   const phone = customerPhone.replace(/\D/g, "").slice(-10);
-  const message = () => `*${shop}*\nInvoice ${invoiceNo}\nCustomer: ${customerName || "Walk-in customer"}\nTotal: ₹${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}\n\nInvoice Link:\n${window.location.href}`;
-  const open = (text: string) => window.open(`https://api.whatsapp.com/send?${phone ? `phone=91${phone}&` : ""}text=${encodeURIComponent(text)}`, "_blank");
+  const message = () => `Hi${customerName && customerName !== "Walk-in customer" ? ` ${customerName.trim().split(" ")[0]}` : ""}! 👋 Thank you for visiting *${shop}* ☕✨\n\n🧾 Invoice: ${invoiceNo}\n💰 Total: ₹${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}\n\n📄 View your invoice:\n${window.location.href}\n\nSee you again soon! 💛`;
+  const open = (text: string) => window.open(`https://api.whatsapp.com/send?${phone ? `phone=91${phone}&` : ""}text=${encodeURIComponent(text.normalize("NFC"))}`, "_blank");
   const whatsapp = () => open(message());
 
   return (
