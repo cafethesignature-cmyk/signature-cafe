@@ -1,5 +1,5 @@
 import { ORDER_TYPE_LABEL, type Bill, type ShopDetails } from "@/lib/types";
-import { TZ, gstSplit, inr2 as inr, loyaltySummary, numberToWords, payLabel, payParts, rupee } from "@/lib/money";
+import { TZ, gstSplit, inr2 as inr, loyaltySummary, numberToWords, payLabel, payParts, rupee, holdNote, afterHold } from "@/lib/money";
 import { fmtDateTime } from "./kit";
 
 
@@ -14,9 +14,9 @@ export function billText(b: Bill, shop: string, publicUrl = "") {
     "",
     `🧾 Invoice: ${b.invoiceNo}`,
     `📅 ${fmtDateTime(b.createdAt)}`,
-    `${b.source === "tab" ? "Order from phone" : "Counter bill"} · ${ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}`,
+    `${b.source === "tab" ? "Order from phone" : "Counter bill"} · ${ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}${holdNote(b) ? ` · ${holdNote(b)}` : ""}`,
     "------------------------------",
-    ...b.items.map((i) => (i.free ? `${i.qty} × ${i.name} — FREE GIFT ₹0` : `${i.qty} × ${i.name} — ${rupee(i.price * i.qty)}`)),
+    ...b.items.map((i) => (i.free ? `${i.qty} × ${i.name} — FREE GIFT ₹0` : `${i.qty} × ${i.name}${afterHold(i)} — ${rupee(i.price * i.qty)}`)),
     "------------------------------",
     `Subtotal (${b.itemCount} items): ${rupee(b.subtotal)}`,
     b.couponDiscount ? `Coupon ${b.couponCode} (${b.couponPercent}%): -${rupee(b.couponDiscount)}` : "",
@@ -153,6 +153,12 @@ function Sheet({ b, shop, logo, details, size }: { b: Bill; shop: string; logo?:
               <dt>Order:</dt>
               <dd>{(ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in").toUpperCase()}</dd>
             </div>
+            {holdNote(b) && (
+              <div>
+                <dt>Hold:</dt>
+                <dd>{holdNote(b).toUpperCase()}</dd>
+              </div>
+            )}
           </dl>
         </div>
       </header>
@@ -179,6 +185,7 @@ function Sheet({ b, shop, logo, details, size }: { b: Bill; shop: string; logo?:
               <td className="c inv__mono">{k + 1}</td>
               <td>
                 <b>{i.free ? `FREE GIFT · ${i.name}` : i.name}</b>
+                {afterHold(i) && <span className="inv__it">{afterHold(i)}</span>}
               </td>
               <td className="c">{i.qty}</td>
               <td className="n inv__mono">{i.free ? "FREE" : inr(i.price)}</td>
@@ -345,11 +352,12 @@ function Thermal({ b, shop, logo, lines, roll }: { b: Bill; shop: string; logo?:
         <span>{fmtDateTime(b.createdAt)}</span>
       </div>
       <div>{b.source === "tab" ? "Customer tab" : "Counter bill"} · {ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}</div>
+      {holdNote(b) && <div>{holdNote(b)}</div>}
       {b.customerName && <div>{b.customerName}{b.customerPhone ? ` · ${b.customerPhone}` : ""}</div>}
       <hr />
       {b.items.map((i, k) => (
         <div key={k}>
-          <div>{i.free ? `FREE GIFT · ${i.name}` : i.name}</div>
+          <div>{i.free ? `FREE GIFT · ${i.name}` : `${i.name}${afterHold(i)}`}</div>
           <div className="row">
             <span>
               {i.qty} × {i.free ? "FREE" : rupee(i.price)}

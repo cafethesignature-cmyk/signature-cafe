@@ -57,6 +57,8 @@ export type OrderItem = {
       recorded as a "free gift" movement. `gift` says what it came from, e.g. "Spend ₹500 get a Juice". */
   free?: boolean;
   gift?: string;
+  /** Ordered while the bill was on hold: the hold it came after (1 = after the first hold). Missing = ordered before any hold. */
+  held?: number;
 };
 
 export type OrderStatus = "new" | "preparing" | "served" | "cancelled";
@@ -148,6 +150,10 @@ export type Bill = {
   rewardName: string | null;
   rewardDiscount: number;
   pointsEarned: number;
+  /** How many times the bill was put on hold in Billing before it was saved (0 = never held). */
+  holds: number;
+  /** Part number when a customer's order was billed in parts with the tick boxes (0 = one bill for everything). */
+  part: number;
   /** the member's points just before / after this bill (null without a member) — printed on the receipt */
   loyaltyPrev: number | null;
   loyaltyBalance: number | null;
@@ -434,7 +440,11 @@ export type BirthdayOffer = { id: string; name: string; text: string };
 export type BirthdayConfig = { offers: BirthdayOffer[]; selected: string; template: string };
 
 /** What the admin panel receives (no secrets). */
+/** A bill parked with Hold in Billing, to finish later. `draft` is the Billing screen as it was. */
+export type HeldBill = { id: string; customerName: string; customerPhone: string; total: number; itemCount: number; holds: number; draft: Record<string, unknown>; createdAt: number; updatedAt: number };
+
 export type AdminState = Omit<DB, "settings" | "users"> & {
+  held: HeldBill[];
   birthdays: BirthdayEntry[];
   birthdayConfig: BirthdayConfig;
   settings: ShopDetails & { shopName: string; publicUrl: string; walkInsOnly: boolean; kotEnabled: boolean; orderingEnabled: boolean; upiId: string; upiName: string; upiPhone: string; upiQrMinutes: number; tableCount: number; printFormat: string; theme: Theme; packagingCharge: number; packagingPer: "bill" | "item"; gstRate: number; gstDefault: boolean };

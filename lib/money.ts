@@ -181,3 +181,8 @@ export function numberToWords(num: number): string {
     .join(" ");
   return `${words || "Zero"} Rupees${paise ? ` and ${chunk(paise)} Paise` : ""} Only`;
 }
+
+/** "Held 2× · Part 1" for a bill that was put on hold in Billing or billed in parts; "" otherwise. */
+export const holdNote = (b: Pick<Bill, "holds" | "part">) => [b.holds ? `Held ${b.holds}×` : "", b.part ? `Part ${b.part}` : ""].filter(Boolean).join(" · ");
+/** Marks an item ordered while its bill was on hold. */
+export const afterHold = (i: Pick<OrderItem, "held">) => (i.held ? ` (after hold${i.held > 1 ? ` ${i.held}` : ""})` : "");

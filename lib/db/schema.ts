@@ -196,6 +196,9 @@ export const bills = pgTable(
     /** Billing's key for this attempt: a retried "Complete" (e.g. after a timeout) finds the bill
         it already saved instead of making a second one. Null on bills made elsewhere. */
     clientKey: text("client_key"),
+    /** times the bill was held in Billing, and its part number when an order was billed in parts */
+    holds: integer("holds").notNull().default(0),
+    part: integer("part").notNull().default(0),
     createdAt: ms("created_at").notNull(),
   },
   (t) => [uniqueIndex("bills_invoice_uq").on(t.invoiceNo), uniqueIndex("bills_client_key_uq").on(t.clientKey), index("bills_created_idx").on(t.createdAt)],
@@ -260,6 +263,19 @@ export const expenses = pgTable(
   },
   (t) => [index("expenses_date_idx").on(t.expenseDate)],
 );
+
+/** Bills parked with Hold in Billing. `draft` is the Billing screen (items, customer, discounts) to resume from. */
+export const heldBills = pgTable("held_bills", {
+  id: text("id").primaryKey(),
+  customerName: text("customer_name").notNull().default(""),
+  customerPhone: text("customer_phone").notNull().default(""),
+  total: money("total").notNull().default(0),
+  itemCount: integer("item_count").notNull().default(0),
+  holds: integer("holds").notNull().default(1),
+  draft: jsonb("draft").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: ms("created_at").notNull(),
+  updatedAt: ms("updated_at").notNull(),
+});
 
 /** Changes staff ask for that the admin must approve before they take effect. */
 export const approvalRequests = pgTable(

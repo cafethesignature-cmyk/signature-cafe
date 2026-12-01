@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ORDER_TYPE_LABEL, UPI_CHANNELS, type Bill, type Coupon, type OrdersPageData, type UpiChannel } from "@/lib/types";
-import { computeBill, gstSplit, payLabel, payParts, round2, rupee, shopToday } from "@/lib/money";
+import { afterHold, computeBill, gstSplit, holdNote, payLabel, payParts, round2, rupee, shopToday } from "@/lib/money";
 import { rangeOf, type Period } from "@/lib/analytics";
 import { useAdmin } from "./Store";
 import { billText, waLink } from "./receipt";
@@ -443,7 +443,7 @@ export default function OrdersPage() {
                 <span className="block text-slate-500">{bill.customerPhone || "no phone"}</span>
               </p>
               <p className="text-right">
-                <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{bill.source === "tab" ? "Customer tab" : "Counter"} · {ORDER_TYPE_LABEL[bill.orderType] ?? "Dine-in"}</span>
+                <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{bill.source === "tab" ? "Customer tab" : "Counter"} · {ORDER_TYPE_LABEL[bill.orderType] ?? "Dine-in"}{holdNote(bill) ? ` · ${holdNote(bill)}` : ""}</span>
                 <b>{fmtDateTime(bill.createdAt)}</b>
                 <span className="block">{bill.status === "completed" ? <Badge tone="green">Completed</Badge> : <Badge tone="slate">Void</Badge>}</span>
               </p>
@@ -453,6 +453,7 @@ export default function OrdersPage() {
                 <li key={k} className="flex justify-between gap-3 py-2">
                   <span>
                     <b>{i.qty}×</b> {i.name} <span className="text-slate-400">@ {rupee(i.price)}</span>
+                    {afterHold(i) && <span className="ml-1 text-[11.5px] font-semibold text-amber-700">{afterHold(i)}</span>}
                   </span>
                   <b>{rupee(i.qty * i.price)}</b>
                 </li>
@@ -580,7 +581,7 @@ function EditBill({ b, admin, onClose, onSaved }: { b: Bill; admin: boolean; onC
     isGst: b.isGst,
     gstPercent: String(b.gstPercent || 18),
   });
-  const [items, setItems] = useState(() => b.items.map((i) => ({ key: ++itemSeq, productId: i.productId, name: i.name, price: String(i.price), qty: i.qty })));
+  const [items, setItems] = useState<{ key: number; productId: string | null; name: string; price: string; qty: number; held?: number }[]>(() => b.items.map((i) => ({ key: ++itemSeq, productId: i.productId, name: i.name, price: String(i.price), qty: i.qty, held: i.held })));
   const [busy, setBusy] = useState(false);
 
   const loyaltyLocked = !!b.loyaltyCustomerId || b.pointsEarned > 0 || b.pointsRedeemed > 0 || b.rewardDiscount > 0 || b.pointsDiscount > 0;
@@ -589,7 +590,7 @@ function EditBill({ b, admin, onClose, onSaved }: { b: Bill; admin: boolean; onC
 
   // the new totals, worked out the way the server will
   const coupon: Coupon | null = b.couponCode ? { id: "", audience: "all", code: b.couponCode, percent: b.couponPercent, minOrder: 0, expiresAt: null, limit: null, used: 0, active: true, restricted: false, phones: [], sent: 0, createdAt: 0 } : null;
-  const clean = items.filter((i) => i.name.trim() && Number(i.price) >= 0 && i.qty >= 1).map((i) => ({ productId: i.productId, name: i.name.trim(), price: Number(i.price) || 0, qty: i.qty }));
+  const clean = items.filter((i) => i.name.trim() && Number(i.price) >= 0 && i.qty >= 1).map((i) => ({ productId: i.productId, name: i.name.trim(), price: Number(i.price) || 0, qty: i.qty, ...(i.held ? { held: i.held } : {}) }));
   const calc = computeBill({ items: clean, coupon, manualType: f.manualType === "percent" ? "percent" : "amount", manualValue: Number(f.manualValue) || 0, extra: Number(f.extra) || 0, packaging: b.packaging, gst: f.isGst, gstPercent: Number(f.gstPercent) || 0 });
   const total = amountsLocked ? b.total : calc.total;
 

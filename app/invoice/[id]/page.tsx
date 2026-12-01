@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { billForInvoice } from "@/lib/ops";
 import { getConfig } from "@/lib/loyalty/server";
 import { db } from "@/lib/db";
-import { TZ, gstSplit, inr2 as inr, loyaltySummary, numberToWords, payLabel, payParts } from "@/lib/money";
+import { TZ, afterHold, gstSplit, holdNote, inr2 as inr, loyaltySummary, numberToWords, payLabel, payParts } from "@/lib/money";
 import { InvoiceActions } from "./InvoiceActions";
 import { ORDER_TYPE_LABEL } from "@/lib/types";
 import { isAuthed } from "@/lib/auth";
@@ -103,6 +103,12 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                 <span className="text-zinc-800">Channel: </span>
                 <span className="text-zinc-800 uppercase">{b.source === "tab" ? "Order from phone" : "Counter"} · {ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}</span>
               </div>
+              {holdNote(b) && (
+                <div>
+                  <span className="text-zinc-800">Hold: </span>
+                  <span className="font-medium text-zinc-800">{holdNote(b)}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -134,7 +140,10 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               {b.items.map((it, i) => (
                 <tr key={i}>
                   <td className="py-3 text-center font-mono text-zinc-800">{i + 1}</td>
-                  <td className="py-3 font-medium text-zinc-900">{it.free ? <b>FREE GIFT · {it.name}</b> : it.name}</td>
+                  <td className="py-3 font-medium text-zinc-900">
+                    {it.free ? <b>FREE GIFT · {it.name}</b> : it.name}
+                    {afterHold(it) && <span className="ml-1 text-xs font-normal italic text-zinc-600">{afterHold(it)}</span>}
+                  </td>
                   <td className="py-3 text-center font-medium text-zinc-800">{it.qty}</td>
                   <td className="py-3 text-right font-mono text-zinc-800">{it.free ? "FREE" : inr(it.price)}</td>
                   <td className="py-3 text-right font-mono font-semibold text-zinc-900">{it.free ? "0.00" : inr(it.price * it.qty)}</td>

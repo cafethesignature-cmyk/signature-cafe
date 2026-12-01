@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ORDER_TYPE_LABEL, UPI_CHANNELS, type Bill, type UpiChannel, type Coupon, type DiscountType, type OrderItem, type OrderType, type PayMethod } from "@/lib/types";
+import { ORDER_TYPE_LABEL, UPI_CHANNELS, type Bill, type HeldBill, type UpiChannel, type Coupon, type DiscountType, type OrderItem, type OrderType, type PayMethod } from "@/lib/types";
 import { checkCoupon, computeBill, couponStatus, mergeItems, round2, rupee, shopToday } from "@/lib/money";
 import { useAdmin, whoIs, type FloorTab } from "./Store";
 import Catalog from "./Catalog";
@@ -15,7 +15,8 @@ import { pointsPerUnit } from "@/lib/loyalty/engine";
 import { WelcomeStep, type Joined } from "./loyalty/notify";
 import { GiftPanel, MemberStrip, RedeemBox, SavedLoyalty, earnPreview, giftEntitlements, loyaltyCalc, selectedGift, useBillOffers, useLoyaltyLookup } from "./loyalty/billing";
 
-type Line = { key: number; productId: string | null; name: string; price: string; qty: number };
+/* held: the hold this line was ordered after (0/missing = before any hold). skip: unticked — left out of this bill and kept for the next one. */
+type Line = { key: number; productId: string | null; name: string; price: string; qty: number; held?: number; skip?: boolean };
 
 const box = "rounded-[18px] border border-slate-100 bg-white p-4 shadow-[0_2px_12px_-4px_rgba(15,23,42,.1)] sm:p-5";
 const lbl = "mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-700";
@@ -37,6 +38,7 @@ const sigOf = (f: FloorTab) => f.orders.map((o) => o.id + o.status).join("|");
     everything as it was — it is only cleared when the bill is saved (or the cashier clears it). */
 type Draft = {
   mode: "tab" | "counter"; sel: string | null; lines: Line[]; name: string; phone: string; sig: string; coupon: string; mType: DiscountType; mVal: string; extra: string; orderType: OrderType; pack: string | null; billKey: string;
+  holds: number; part: number; heldId: string | null;
   isGst: boolean; gstPct: string; pay: PayMethod; received: string; splitCash: string; splitCard: string; splitUpi: string; upiVia: UpiChannel | ""; linkSent: boolean; lSel: string; lPts: string; addedGifts: string[];
 };
 let DRAFT: Draft | null = null;
@@ -45,14 +47,21 @@ let DRAFT: Draft | null = null;
 const newBillKey = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
 
 let seq = 0;
-const blank = (): Line => ({ key: ++seq, productId: null, name: "", price: "", qty: 1 });
+const blank = (held = 0): Line => ({ key: ++seq, productId: null, name: "", price: "", qty: 1, ...(held ? { held } : {}) });
+/** Moves the line counter past keys that came back from a held bill. */
+const seqPast = (keys: number[]) => {
+  seq = Math.max(seq, ...keys);
+};
+const filled = (l: Line) => !!l.name.trim() || Number(l.price) > 0;
+/** What a held bill keeps: the order and the customer. Payment is chosen again when it is resumed. */
+type HeldDraft = { lines: Line[]; name: string; phone: string; orderType: OrderType; pack: string | null; coupon: string; mType: DiscountType; mVal: string; extra: string; isGst: boolean; part: number };
 const linesOf = (f: FloorTab): Line[] => {
   const items = mergeItems(f.orders.filter((o) => o.status !== "cancelled").flatMap((o) => o.items));
   return items.length ? items.map((i) => ({ key: ++seq, productId: i.productId, name: i.name, price: String(i.price), qty: i.qty })) : [blank()];
 };
 
 export default function BillingPage({ sessionId }: { sessionId?: string }) {
-  const { s, floor, act, print, now, toast } = useAdmin();
+  const { s, floor, act, print, now, toast, confirm } = useAdmin();
   const shop = s.settings.shopName;
   /* "Walk-ins only" and the ordering toggle both reduce POS to counter walk-ins.
      Either one on → the "Customer tab" mode and its tab picker drop out. */
@@ -94,6 +103,9 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
   const [picking, setPicking] = useState(false); // "Pick from catalog" (multi-add) modal
   const [done, setDone] = useState<Bill | null>(null);
   const [joined, setJoined] = useState<Joined | null>(null); // a customer just added to loyalty: the welcome-message step
+  const [holds, setHolds] = useState(d?.holds ?? 0); // times this bill has been put on hold
+  const [part, setPart] = useState(d?.part ?? 0); // parts of this customer's order already billed with the tick boxes
+  const [heldId, setHeldId] = useState<string | null>(d?.heldId ?? null); // the held record this bill was resumed from
   const [addedGifts, setAddedGifts] = useState<string[]>(d?.addedGifts ?? []); // free gifts (by what entitles them) staff added to this bill
   const [busy, setBusy] = useState(false);
   // loyalty: a reward ("v:REF" voucher or "r:id" catalogue reward) and points to redeem
@@ -109,8 +121,8 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
 
   // remember the bill as it is typed, so leaving this page and coming back doesn't lose it
   useEffect(() => {
-    DRAFT = { billKey: billKey.current, mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts };
-  }, [mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts]);
+    DRAFT = { billKey: billKey.current, mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, holds, part, heldId, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts };
+  }, [mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, holds, part, heldId, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts]);
 
   /* a customer whose birthday is already saved shows it, so staff only fill it in when it is new */
   const savedDob = useMemo(() => s.birthdays.find((b) => b.phone === phone)?.dob ?? "", [s.birthdays, phone]);
@@ -233,6 +245,9 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     setLSel("");
     setLPts("");
     setAddedGifts([]);
+    setHolds(0);
+    setPart(0);
+    setHeldId(null);
     if (!keepMode) setMode("counter");
   };
 
@@ -268,8 +283,11 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
 
   /* ---------- totals ---------- */
   const paidItems: OrderItem[] = lines
-    .filter((l) => l.name.trim() || Number(l.price) > 0)
-    .map((l) => ({ productId: l.productId, name: l.name.trim(), price: Math.max(0, Number(l.price) || 0), qty: l.qty }));
+    .filter((l) => filled(l) && !l.skip)
+    .map((l) => ({ productId: l.productId, name: l.name.trim(), price: Math.max(0, Number(l.price) || 0), qty: l.qty, ...(l.held ? { held: l.held } : {}) }));
+  const filledLines = lines.filter(filled);
+  const leftOver = filledLines.filter((l) => l.skip); // unticked: billed later
+  const ticking = filledLines.length > 1; // tick boxes show once there is more than one item
   const cp = s.coupons.find((c) => c.code === coupon) ?? null;
   const paidQty = paidItems.reduce((n, i) => n + i.qty, 0);
   const packAuto = round2(paidQty ? (s.settings.packagingPer === "item" ? s.settings.packagingCharge * paidQty : s.settings.packagingCharge) : 0);
@@ -340,7 +358,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
 
   const problems: string[] = [];
   if (mode === "tab" && !f) problems.push("Pick a customer with an open tab.");
-  if (!paidItems.length) problems.push("Add at least one item.");
+  if (!paidItems.length) problems.push(leftOver.length ? "Tick at least one item to bill." : "Add at least one item.");
   if (items.some((i) => !i.name)) problems.push("Every item needs a name.");
   if (cp && calc.couponOk && !calc.couponOk.ok) problems.push(`Coupon ${cp.code}: ${calc.couponOk.reason}.`);
   if (isGst && !(gstPct !== "" && Number(gstPct) >= 0 && Number(gstPct) <= 100)) problems.push("GST should be a percentage between 0 and 100.");
@@ -377,6 +395,8 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
       cardAmount: splitCard,
       ...(upiUsed ? { upiChannel: via } : {}),
       ...loy.payload,
+      holds,
+      part: leftOver.length || part ? part + 1 : 0,
     });
     setBusy(false);
     if (!r.ok) {
@@ -389,7 +409,71 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     if (via === "print") print(<Receipt b={b} shop={shop} details={s.settings} fmt={fmt} showLoyalty={s.loyaltyEarn.display.receiptSummary} />);
     setSaveOpen(false);
     setDone(b);
+    if (leftOver.length) {
+      /* Billed only the ticked items: the rest stay on screen for this customer's next bill. */
+      const rest = leftOver.map((l) => ({ ...l, skip: false }));
+      const keep = { name, phone, holds, heldId, part: part + 1, orderType };
+      reset();
+      setLines(rest);
+      setName(keep.name);
+      setPhone(keep.phone);
+      setHolds(keep.holds);
+      setPart(keep.part);
+      setOrderType(keep.orderType);
+      if (keep.heldId) {
+        setHeldId(keep.heldId);
+        const draft: HeldDraft = { lines: rest, name: keep.name, phone: keep.phone, orderType: keep.orderType, pack: null, coupon: "", mType: "amount", mVal: "", extra: "", isGst: s.settings.gstDefault, part: keep.part };
+        await act("held.save", { id: keep.heldId, customerName: keep.name, customerPhone: keep.phone, total: rest.reduce((a, l) => a + (Number(l.price) || 0) * l.qty, 0), itemCount: rest.reduce((a, l) => a + l.qty, 0), holds: Math.max(1, keep.holds), draft });
+      }
+      toast({ kind: "info", title: `Part ${keep.part} billed — ${rest.length} item${rest.length === 1 ? "" : "s"} left for the next bill.` });
+      return;
+    }
+    if (heldId) await act("held.delete", { id: heldId }); // fully billed: it leaves the held list
     reset();
+  };
+
+  /* ---------- hold ----------
+     Hold parks this bill on the server (so it survives a refresh and shows on every counter) and clears the screen for
+     the next customer. Resuming brings it back; anything added after that is marked as ordered after the hold. */
+  const holdNow = async (): Promise<boolean> => {
+    if (!filledLines.length) return false;
+    const draft: HeldDraft = { lines: filledLines, name, phone, orderType, pack, coupon, mType, mVal, extra, isGst, part };
+    const r = await act<HeldBill>("held.save", { id: heldId, customerName: name, customerPhone: phone, total: calc.total, itemCount: filledLines.reduce((a, l) => a + l.qty, 0), holds: holds + 1, draft });
+    if (!r.ok) return false;
+    toast({ kind: "ok", title: `On hold: ${name || phone || "Walk-in"}. Resume it from Held bills.` });
+    reset();
+    return true;
+  };
+  const resume = async (h: HeldBill) => {
+    if (h.id === heldId) return;
+    if (filledLines.length) {
+      const ok = await confirm({ title: "Hold the bill on screen?", body: `To open ${h.customerName || h.customerPhone || "this held bill"}, the bill you're working on goes on hold first.`, ok: "Hold it & open" });
+      if (!ok || !(await holdNow())) return;
+    }
+    const dr = h.draft as Partial<HeldDraft>;
+    const ls: Line[] = Array.isArray(dr.lines) && dr.lines.length ? dr.lines : [blank()];
+    seqPast(ls.map((l) => l.key || 0)); // new lines must not reuse a resumed line's key
+    reset();
+    setMode("counter");
+    setLines(ls.map((l) => ({ ...l, skip: false })));
+    setName(dr.name ?? h.customerName);
+    setPhone(dr.phone ?? h.customerPhone);
+    setOrderType(dr.orderType === "takeaway" ? "takeaway" : "dine_in");
+    setPack(dr.pack ?? null);
+    setCoupon(dr.coupon ?? "");
+    setMType(dr.mType === "percent" ? "percent" : "amount");
+    setMVal(dr.mVal ?? "");
+    setExtra(dr.extra ?? "");
+    setIsGst(dr.isGst ?? s.settings.gstDefault);
+    setPart(dr.part ?? 0);
+    setHolds(h.holds);
+    setHeldId(h.id);
+  };
+  const dropHeld = async (h: HeldBill) => {
+    const ok = await confirm({ title: `Delete ${h.customerName || h.customerPhone || "this held bill"}?`, body: `Its ${h.itemCount} item${h.itemCount === 1 ? "" : "s"} (${rupee(h.total)}) are removed. Nothing has been billed.`, ok: "Delete", danger: true });
+    if (!ok) return;
+    const r = await act("held.delete", { id: h.id });
+    if (r.ok && h.id === heldId) setHeldId(null);
   };
 
   const couponOptions = s.coupons.filter((c) => couponStatus(c) === "active" || c.code === coupon);
@@ -490,6 +574,49 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
             </section>
           )}
 
+          {mode === "counter" && s.held.length > 0 && (
+            <section className={box}>
+              <h2 className="mb-3 flex items-center gap-2.5 text-[16px] font-bold text-slate-900">
+                <Icon name="clock" size={18} className="text-amber-600" /> Held bills
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-extrabold text-amber-800">{s.held.length}</span>
+              </h2>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 2xl:grid-cols-3">
+                {s.held.map((h) => {
+                  const open = h.id === heldId;
+                  return (
+                    <div key={h.id} className={cx("rounded-2xl border p-3", open ? "border-amber-400 bg-amber-50/60 ring-4 ring-amber-100" : "border-slate-200")}>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="min-w-0">
+                          <b className="block truncate text-[15px] font-extrabold text-slate-900">{h.customerName || h.customerPhone || "Walk-in"}</b>
+                          <span className="adm-num block truncate text-[11.5px] text-slate-500">
+                            {h.customerName && h.customerPhone ? `${h.customerPhone} · ` : ""}
+                            {h.itemCount} item{h.itemCount === 1 ? "" : "s"} · {ago(h.updatedAt, now)}
+                          </span>
+                        </span>
+                        <span className="adm-num shrink-0 text-[15px] font-bold text-red-600">{rupee(h.total)}</span>
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-between gap-2">
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-amber-800">
+                          {open ? "On screen" : `Held ${h.holds}×`}
+                        </span>
+                        <span className="flex gap-1.5">
+                          <button type="button" onClick={() => dropHeld(h)} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-red-600" aria-label="Delete held bill" title="Delete held bill">
+                            <Icon name="trash" size={14} />
+                          </button>
+                          {!open && (
+                            <Btn size="sm" kind="dark" onClick={() => resume(h)}>
+                              Resume
+                            </Btn>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           <section className={box}>
             <h2 className="mb-4 flex items-center gap-2.5 text-[16px] font-bold text-slate-900">
               <Icon name="users" size={18} className="text-red-600" /> Customer Details
@@ -540,20 +667,38 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
                 <Icon name="orders" size={18} className="text-red-600" /> Order Items
               </h2>
               <div className="flex flex-wrap gap-2">
-                <Btn size="md" className="border-0 bg-slate-100 hover:bg-slate-200" onClick={() => setLines([blank()])}>
+                <Btn size="md" className="border-0 bg-slate-100 hover:bg-slate-200" onClick={() => setLines([blank(holds)])}>
                   Clear Order
                 </Btn>
                 <Btn size="md" kind="dark" icon="list" onClick={() => setPicking(true)}>
                   Pick from catalog
                 </Btn>
-                <Btn size="md" kind="soft" className="text-[14px] font-bold" onClick={() => setLines((ls) => [...ls, blank()])}>
+                <Btn size="md" kind="soft" className="text-[14px] font-bold" onClick={() => setLines((ls) => [...ls, blank(holds)])}>
                   + Add Item
                 </Btn>
               </div>
             </div>
+            {(ticking || holds > 0) && (
+              <p className="mb-2.5 text-[12px] text-slate-500">
+                {holds > 0 && <>This bill has been held {holds}× — items ordered since are marked <b className="text-amber-700">after hold</b>. </>}
+                {ticking && <>Untick items to leave them for a separate bill{leftOver.length ? <b className="text-slate-700"> · {leftOver.length} left for later</b> : ""}.</>}
+              </p>
+            )}
             <div className="space-y-2 rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
               {lines.map((l) => (
-                <div key={l.key} className="flex flex-wrap items-center gap-2 border-b border-slate-200/70 pb-2 last:border-0 last:pb-0 sm:flex-nowrap">
+                <div key={l.key} className={cx("flex flex-wrap items-center gap-2 border-b border-slate-200/70 pb-2 last:border-0 last:pb-0 sm:flex-nowrap", l.skip && "opacity-50")}>
+                  {ticking && (
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 shrink-0 cursor-pointer accent-red-600"
+                      checked={!l.skip}
+                      disabled={!filled(l)}
+                      onChange={(e) => setLine(l.key, { skip: !e.target.checked })}
+                      aria-label={`Bill ${l.name || "this item"} now`}
+                      title={l.skip ? "Left for a later bill — tick to bill it now" : "Billed now — untick to bill it later"}
+                    />
+                  )}
+                  {!!l.held && <span className="order-first w-full sm:order-none sm:w-auto"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-amber-800" title="Ordered while the bill was on hold">+ after hold{l.held > 1 ? ` ${l.held}` : ""}</span></span>}
                   <input
                     className="h-10 min-w-[180px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-[14px] outline-none transition placeholder:text-slate-400 sm:min-w-0 focus:border-slate-400 focus:ring-4 focus:ring-slate-100"
                     placeholder="Item name / description…"
@@ -596,7 +741,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.key !== l.key) : [blank()]))}
+                    onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.key !== l.key) : [blank(holds)]))}
                     className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
                     aria-label="Remove item"
                   >
@@ -641,6 +786,15 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
                 <dt className="font-bold uppercase tracking-[0.12em] text-slate-400">Phone</dt>
                 <dd className="font-semibold text-slate-800">{phone || "-"}</dd>
               </div>
+              {(holds > 0 || leftOver.length > 0 || part > 0) && (
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="font-bold uppercase tracking-[0.12em] text-slate-400">Hold</dt>
+                  <dd className="flex flex-wrap justify-end gap-1.5">
+                    {holds > 0 && <Badge tone="amber">Held {holds}×</Badge>}
+                    {(leftOver.length > 0 || part > 0) && <Badge tone="sky">Part {part + 1}</Badge>}
+                  </dd>
+                </div>
+              )}
               {f && (
                 <div className="flex items-center justify-between py-3">
                   <dt className="font-bold uppercase tracking-[0.12em] text-slate-400">Opened</dt>
@@ -655,6 +809,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
                   <li key={k} className="flex items-start justify-between gap-3">
                     <span className="min-w-0 flex-1 truncate text-slate-700">
                       <b>{i.qty}×</b> {i.name || <em className="text-slate-400">unnamed</em>}
+                      {!!i.held && <span className="ml-1.5 align-middle"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-amber-800" title="Ordered while the bill was on hold">+ after hold</span></span>}
                     </span>
                     <span className="shrink-0 text-right leading-tight">
                       <b className="block">{rupee(i.price * i.qty)}</b>
@@ -935,9 +1090,16 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
             {problems.length > 0 && (items.length > 0 || mode === "tab") && <p className="rounded-xl bg-slate-50 px-3 py-2 text-[12.5px] text-slate-600">{problems[0]}</p>}
 
             <div className="space-y-2">
-              <Btn size="lg" kind="red" disabled={!ready} onClick={() => setSaveOpen(true)} className="w-full uppercase">
-                Save order
-              </Btn>
+              <div className={cx("grid gap-2", mode === "counter" && "grid-cols-[auto_1fr]")}>
+                {mode === "counter" && (
+                  <Btn size="lg" icon="clock" disabled={busy || !filledLines.length} onClick={holdNow} className="uppercase" title="Park this bill and start the next customer's">
+                    Hold
+                  </Btn>
+                )}
+                <Btn size="lg" kind="red" disabled={!ready} onClick={() => setSaveOpen(true)} className="w-full uppercase">
+                  {leftOver.length ? `Bill ${paidItems.length} of ${filledLines.length} items` : "Save order"}
+                </Btn>
+              </div>
               {mode === "tab" && f && <p className="pt-1 text-center text-[11.5px] text-slate-400">Completing closes {whoIs(f.session)}&apos;s tab — their next order starts a fresh one.</p>}
             </div>
           </div>
@@ -959,15 +1121,15 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
             picks.forEach(({ productId, qty }, n) => {
               const prod = s.products.find((x) => x.id === productId);
               if (!prod) return;
-              const same = next.findIndex((l) => l.productId === prod.id && !(n === 0 && l.key === at));
+              const same = next.findIndex((l) => l.productId === prod.id && (l.held ?? 0) === holds && !(n === 0 && l.key === at));
               if (same >= 0) {
                 next[same] = { ...next[same], qty: Math.min(999, next[same].qty + qty) };
                 if (n === 0 && at !== null && next.length > 1) next = next.filter((l) => l.key !== at); // the swapped line folded into the existing one
                 return;
               }
-              const line: Line = { key: ++seq, productId: prod.id, name: prod.name, price: String(prod.price), qty };
+              const line: Line = { key: ++seq, productId: prod.id, name: prod.name, price: String(prod.price), qty, ...(holds ? { held: holds } : {}) };
               const i = n === 0 && at !== null ? next.findIndex((l) => l.key === at) : -1;
-              if (i >= 0) next[i] = { ...line, key: next[i].key };
+              if (i >= 0) next[i] = { ...line, key: next[i].key, held: next[i].held };
               else next.push(line);
             });
             return next;
@@ -990,12 +1152,12 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
             for (const { productId, qty } of picks) {
               const prod = s.products.find((x) => x.id === productId);
               if (!prod) continue;
-              const existing = next.findIndex((l) => l.productId === prod.id);
+              const existing = next.findIndex((l) => l.productId === prod.id && (l.held ?? 0) === holds); // after a hold, a repeat order is its own marked line
               if (existing >= 0) {
                 next[existing] = { ...next[existing], qty: Math.min(999, next[existing].qty + qty) };
                 continue;
               }
-              const line: Line = { key: ++seq, productId: prod.id, name: prod.name, price: String(prod.price), qty };
+              const line: Line = { key: ++seq, productId: prod.id, name: prod.name, price: String(prod.price), qty, ...(holds ? { held: holds } : {}) };
               if (next.length === 1 && !next[0].name.trim() && !next[0].price) next = [line];
               else next.push(line);
             }
@@ -1009,6 +1171,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
         {(
           <div className="space-y-2">
             <p className="mb-1 text-[13px] text-slate-500">{rupee(calc.total)} · how do you want to finish this bill?</p>
+            {leftOver.length > 0 && <p className="mb-1 rounded-xl bg-sky-50 px-3 py-2 text-[12.5px] text-sky-900">Part {part + 1}: only the ticked items. The other {leftOver.length} stay on screen for the next bill.</p>}
             <button
               type="button"
               disabled={!okPhone(phone) || busy}
