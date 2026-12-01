@@ -185,10 +185,12 @@ export function tabView(phone: unknown) {
 }
 
 /** One bill plus the shop's name, for the printable invoice page. Accepts the bill id or invoice number. */
-export function billForInvoice(key: string): Promise<{ bill: Bill; shop: string; details: ShopDetails } | null> {
+export function billForInvoice(key: string): Promise<{ bill: Bill; shop: string; details: ShopDetails; earlier: Bill[] } | null> {
   return read(async (q) => {
     const bill = await first(q.select().from(bills).where(or(eq(bills.id, key), eq(bills.invoiceNo, key))));
-    return bill ? { bill, shop: await shopNameOf(q), details: await shopDetailsOf(q) } : null;
+    // the other parts of an order billed in parts, so the invoice can show what was billed first
+    const earlier = bill?.orderGroup ? await q.select().from(bills).where(and(eq(bills.orderGroup, bill.orderGroup), ne(bills.id, bill.id), eq(bills.status, "completed"))).orderBy(asc(bills.createdAt)) : [];
+    return bill ? { bill, shop: await shopNameOf(q), details: await shopDetailsOf(q), earlier: earlier.filter((x) => x.part < bill.part) } : null;
   });
 }
 
@@ -832,8 +834,11 @@ async function createBill(tx: Tx, a: Args, actor = "admin"): Promise<Bill> {
   const manualType = a.manualType === "percent" ? "percent" : "amount";
   const manualValue = Math.max(0, num(a.manualValue) || 0);
   const isGst = a.isGst === true;
-  // GST bills always use the one rate set in Settings → GST, whatever the browser sent
-  const gstRaw = isGst ? ((await first(tx.select({ r: settings.gstRate }).from(settings).where(eq(settings.id, 1))))?.r ?? 9) : 0;
+  // GST bills use the rate typed at the till (0–100); with none sent, the shop rate from Settings → GST
+  const sent = a.gstPercent === undefined || a.gstPercent === "" ? NaN : num(a.gstPercent);
+  const shopRate = isGst ? ((await first(tx.select({ r: settings.gstRate }).from(settings).where(eq(settings.id, 1))))?.r ?? 9) : 0;
+  if (isGst && Number.isFinite(sent) && !(sent >= 0 && sent <= 100)) throw new ApiError("GST should be between 0 and 100%.");
+  const gstRaw = isGst ? (Number.isFinite(sent) ? round2(sent) : shopRate) : 0;
   const phone = mobile(a.customerPhone);
   if (phone === null) throw new ApiError("Customer mobile should be a 10-digit number.");
   const billPhone = phone || s?.customerPhone;
@@ -920,6 +925,7 @@ async function createBill(tx: Tx, a: Args, actor = "admin"): Promise<Bill> {
       clientKey,
       holds: Math.min(99, Math.max(0, Math.floor(num(a.holds)) || 0)),
       part: Math.min(99, Math.max(0, Math.floor(num(a.part)) || 0)),
+      orderGroup: /^[A-Za-z0-9_-]{8,64}$/.test(str(a.orderGroup, 64)) && num(a.part) > 0 ? str(a.orderGroup, 64) : "",
       customerName: str(a.customerName, 60) || s?.customerName || (source === "counter" ? "Walk-in customer" : ""),
       customerPhone: phone || s?.customerPhone || "",
       items,

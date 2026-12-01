@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ORDER_TYPE_LABEL, UPI_CHANNELS, type Bill, type Coupon, type OrdersPageData, type UpiChannel } from "@/lib/types";
-import { afterHold, computeBill, gstSplit, holdNote, payLabel, payParts, round2, rupee, shopToday } from "@/lib/money";
+import { afterHold, computeBill, earlierParts, gstSplit, holdNote, payLabel, payParts, round2, rupee, shopToday } from "@/lib/money";
 import { rangeOf, type Period } from "@/lib/analytics";
 import { useAdmin } from "./Store";
 import { billText, waLink } from "./receipt";
@@ -145,11 +145,11 @@ export default function OrdersPage() {
   const rowActions = (b: Bill) => (
     <span className="inline-flex gap-1.5 md:gap-1">
                         {b.customerPhone && (
-                          <a suppressHydrationWarning href={waLink(b.customerPhone, billText(b, s.settings.shopName, s.settings.publicUrl))} target="_blank" rel="noopener noreferrer" title="Send on WhatsApp" aria-label="Send on WhatsApp" className="grid h-9 w-9 place-items-center md:h-8 md:w-8 rounded-lg bg-emerald-50 text-[#22c55e] hover:bg-emerald-100">
+                          <a suppressHydrationWarning href={waLink(b.customerPhone, billText(b, s.settings.shopName, s.settings.publicUrl, earlierParts(b, s.bills)))} target="_blank" rel="noopener noreferrer" title="Send on WhatsApp" aria-label="Send on WhatsApp" className="grid h-9 w-9 place-items-center md:h-8 md:w-8 rounded-lg bg-emerald-50 text-[#22c55e] hover:bg-emerald-100">
                             <WaIcon size={18} />
                           </a>
                         )}
-                        {b.customerPhone && <WaEdit className="h-9 w-9 md:h-8 md:w-8" to={b.customerPhone} text={() => billText(b, s.settings.shopName, s.settings.publicUrl)} onSend={(t) => openWa(waLink(b.customerPhone, t))} />}
+                        {b.customerPhone && <WaEdit className="h-9 w-9 md:h-8 md:w-8" to={b.customerPhone} text={() => billText(b, s.settings.shopName, s.settings.publicUrl, earlierParts(b, s.bills))} onSend={(t) => openWa(waLink(b.customerPhone, t))} />}
                         <button type="button" title="View details" aria-label="View details" onClick={() => setBill(b)} className="grid h-9 w-9 place-items-center md:h-8 md:w-8 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">
                           <Icon name="eye" size={16} />
                         </button>
@@ -294,6 +294,7 @@ export default function OrdersPage() {
                 <button type="button" onClick={() => setBill(b)} className="block max-w-full truncate text-left text-[14px] font-bold text-red-600">
                   {b.invoiceNo}
                 </button>
+                {holdNote(b) && <span className="mb-0.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-800" title="Put on hold in Billing, or billed in parts">{holdNote(b)}</span>}
                 <span className="mt-0.5 block truncate text-[13px] font-semibold text-slate-800">{b.customerName || "—"}</span>
                 {b.customerPhone && <span className="block text-[12px] text-slate-500">{b.customerPhone}</span>}
               </div>
@@ -336,6 +337,7 @@ export default function OrdersPage() {
                       <button type="button" onClick={() => setBill(b)} className="inline-flex items-center gap-2 font-bold text-red-600">
                         {b.invoiceNo}
                       </button>
+                      {holdNote(b) && <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-800" title="Put on hold in Billing, or billed in parts">{holdNote(b)}</span>}
                     </td>
                     <td className={cx(td, "font-semibold text-slate-800")}>{b.customerName || "—"}</td>
                     <td className={cx(td, "adm-num text-slate-600")}>{b.customerPhone || <span className="text-slate-400">—</span>}</td>
@@ -416,11 +418,11 @@ export default function OrdersPage() {
                 </Btn>
               )}
               {bill.customerPhone && (
-                <a href={waLink(bill.customerPhone, billText(bill, s.settings.shopName, s.settings.publicUrl))} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#22c55e] px-4 text-[13px] font-semibold text-white hover:bg-[#16a34a]">
+                <a href={waLink(bill.customerPhone, billText(bill, s.settings.shopName, s.settings.publicUrl, earlierParts(bill, s.bills)))} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#22c55e] px-4 text-[13px] font-semibold text-white hover:bg-[#16a34a]">
                   <WaIcon size={16} /> WhatsApp
                 </a>
               )}
-              {bill.customerPhone && <WaEdit className="h-10 rounded-xl" label="Edit message" to={bill.customerPhone} text={() => billText(bill, s.settings.shopName, s.settings.publicUrl)} onSend={(t) => openWa(waLink(bill.customerPhone, t))} />}
+              {bill.customerPhone && <WaEdit className="h-10 rounded-xl" label="Edit message" to={bill.customerPhone} text={() => billText(bill, s.settings.shopName, s.settings.publicUrl, earlierParts(bill, s.bills))} onSend={(t) => openWa(waLink(bill.customerPhone, t))} />}
               <a href={`/invoice/${bill.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-xl border border-slate-200 px-4 text-[13px] font-semibold text-slate-700 hover:bg-slate-50">
                 View invoice
               </a>

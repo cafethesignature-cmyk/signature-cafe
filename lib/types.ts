@@ -154,6 +154,8 @@ export type Bill = {
   holds: number;
   /** Part number when a customer's order was billed in parts with the tick boxes (0 = one bill for everything). */
   part: number;
+  /** Shared by every part of one order billed in parts, so the last bill can show the earlier ones ("" = a single bill). */
+  orderGroup: string;
   /** the member's points just before / after this bill (null without a member) — printed on the receipt */
   loyaltyPrev: number | null;
   loyaltyBalance: number | null;

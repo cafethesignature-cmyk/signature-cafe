@@ -212,7 +212,7 @@ function Settings({ onClose }: { onClose: () => void }) {
           </div>
         </Sec>
 
-        <Sec title="GST" desc="One fixed GST rate for every GST bill. Billing can't change it — only this setting can.">
+        <Sec title="GST" desc="The GST rate every GST bill starts at. Billing can change it for a single bill.">
           <div className={two}>
             <Field label="GST rate (%)" hint="Printed as half CGST + half SGST, e.g. 18% = 9% CGST + 9% SGST"><input className={inputCls} type="number" min={0} max={100} step="0.1" inputMode="decimal" value={form.gstRate} onChange={set("gstRate")} /></Field>
             <div>

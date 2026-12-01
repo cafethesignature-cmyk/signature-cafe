@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { billForInvoice } from "@/lib/ops";
 import { getConfig } from "@/lib/loyalty/server";
 import { db } from "@/lib/db";
-import { TZ, afterHold, gstSplit, holdNote, inr2 as inr, loyaltySummary, numberToWords, payLabel, payParts } from "@/lib/money";
+import { TZ, afterHold, gstSplit, holdNote, orderTotals, inr2 as inr, loyaltySummary, numberToWords, payLabel, payParts } from "@/lib/money";
 import { InvoiceActions } from "./InvoiceActions";
 import { ORDER_TYPE_LABEL } from "@/lib/types";
 import { isAuthed } from "@/lib/auth";
@@ -35,7 +35,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
     );
   }
 
-  const { bill: b, shop, details } = found;
+  const { bill: b, shop, details, earlier } = found;
   const addrLines = [details.address].flatMap((a) => a.split("\n").filter(Boolean).join(", ") || []);
   const date = new Date(b.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: TZ });
   const time = new Date(b.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: TZ });
@@ -123,6 +123,27 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <div className="mt-0.5 text-xs text-zinc-800 italic">Walk-in Counter Sale</div>
           )}
         </div>
+
+        {earlier.length > 0 && (
+          <div className="mt-4 rounded-lg border border-zinc-300 bg-zinc-50 px-4 py-3 text-xs text-zinc-800">
+            <div className="text-[10px] font-bold tracking-wider uppercase">Billed first — already paid</div>
+            {earlier.map((p) => (
+              <div key={p.id} className="mt-2">
+                <div className="flex justify-between gap-3 font-semibold text-zinc-900">
+                  <span>
+                    Part {p.part} · <span className="font-mono">{p.invoiceNo}</span>
+                    {holdNote(p) ? ` · ${holdNote(p)}` : ""}
+                  </span>
+                  <span className="font-mono">{inr(p.total)}</span>
+                </div>
+                <div className="text-zinc-700">{p.items.filter((i) => !i.free).map((i) => `${i.qty} × ${i.name}${afterHold(i)}`).join(", ")}</div>
+              </div>
+            ))}
+            <div className="mt-2 border-t border-zinc-300 pt-2 font-semibold text-zinc-900">
+              This bill (Part {b.part}) is below. Whole order: <span className="font-mono">₹{inr(orderTotals(b, earlier).orderTotal)}</span>
+            </div>
+          </div>
+        )}
 
         {/* Items */}
         <div className="py-4">

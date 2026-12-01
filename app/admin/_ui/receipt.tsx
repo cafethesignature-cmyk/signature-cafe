@@ -1,12 +1,12 @@
 import { ORDER_TYPE_LABEL, type Bill, type ShopDetails } from "@/lib/types";
-import { TZ, gstSplit, inr2 as inr, loyaltySummary, numberToWords, payLabel, payParts, rupee, holdNote, afterHold } from "@/lib/money";
+import { TZ, gstSplit, inr2 as inr, loyaltySummary, numberToWords, payLabel, payParts, rupee, holdNote, afterHold, orderTotals } from "@/lib/money";
 import { fmtDateTime } from "./kit";
 
 
 /** Public link to the printable invoice page. */
 export const invoiceUrl = (b: Bill, publicUrl = "") => `${(publicUrl || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "")}/invoice/${b.id}`;
 
-export function billText(b: Bill, shop: string, publicUrl = "") {
+export function billText(b: Bill, shop: string, publicUrl = "", earlier: Bill[] = []) {
   const first = b.customerName && b.customerName !== "Walk-in customer" ? b.customerName.trim().split(" ")[0] : "";
   const L = [
     `Hi${first ? ` ${first}` : ""}! 👋 Thank you for visiting *${shop}* ☕✨`,
@@ -16,6 +16,14 @@ export function billText(b: Bill, shop: string, publicUrl = "") {
     `📅 ${fmtDateTime(b.createdAt)}`,
     `${b.source === "tab" ? "Order from phone" : "Counter bill"} · ${ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}${holdNote(b) ? ` · ${holdNote(b)}` : ""}`,
     "------------------------------",
+    ...(earlier.length
+      ? [
+          "✅ *Billed first (already paid)*",
+          ...earlier.map((p) => `Part ${p.part} · ${p.invoiceNo}: ${p.items.filter((i) => !i.free).map((i) => `${i.qty} × ${i.name}`).join(", ")} — ${rupee(p.total)}`),
+          "",
+          `🧾 *This bill (Part ${b.part})*`,
+        ]
+      : []),
     ...b.items.map((i) => (i.free ? `${i.qty} × ${i.name} — FREE GIFT ₹0` : `${i.qty} × ${i.name}${afterHold(i)} — ${rupee(i.price * i.qty)}`)),
     "------------------------------",
     `Subtotal (${b.itemCount} items): ${rupee(b.subtotal)}`,
@@ -30,6 +38,7 @@ export function billText(b: Bill, shop: string, publicUrl = "") {
     b.isGst ? `SGST (${gstSplit(b.gstPercent, b.gstAmount).rate}%): ${rupee(gstSplit(b.gstPercent, b.gstAmount).sgst)}` : "",
     b.isGst ? `Total GST (${b.gstPercent}%): ${rupee(b.gstAmount)}` : "",
     `💰 *Grand total: ${rupee(b.total)}*`,
+    ...(earlier.length ? [`Whole order: ${rupee(orderTotals(b, earlier).orderTotal)} (${rupee(orderTotals(b, earlier).paidEarlier)} paid earlier + ${rupee(b.total)} now)`] : []),
     `✅ Paid by ${payLabel(b)}`,
     b.payment === "split" ? `  ${payParts(b).map(([m, n]) => `${m} ${rupee(n)}`).join(" · ")}` : "",
     ...(loyaltySummary(b) ? ["", "🎁 Loyalty summary", ...loyaltySummary(b)!.map(([k, v]) => `  ${k}: ${v}`)] : []),
@@ -85,20 +94,20 @@ export function headerLines(d?: ShopDetails): string[] {
 }
 
 /** Receipt for the chosen printer, rendered into the print area. */
-export function Receipt({ b: bill, shop, details, fmt = DEFAULT_FORMAT, showLoyalty = true }: { b: Bill; shop: string; details?: ShopDetails; fmt?: PrintFormat; showLoyalty?: boolean }) {
+export function Receipt({ b: bill, shop, details, fmt = DEFAULT_FORMAT, showLoyalty = true, earlier = [] }: { b: Bill; shop: string; details?: ShopDetails; fmt?: PrintFormat; showLoyalty?: boolean; earlier?: Bill[] }) {
   // the owner can switch the loyalty box off in Loyalty settings
   const b = showLoyalty ? bill : { ...bill, loyaltyCustomerId: null };
   return (
     <>
       <style>{pageCss(fmt)}</style>
-      {fmt.kind === "thermal" ? <Thermal b={b} shop={shop} logo={details?.logoUrl} lines={headerLines(details)} roll={fmt.roll} /> : <Sheet b={b} shop={shop} logo={details?.logoUrl} details={details} size={fmt.size} />}
+      {fmt.kind === "thermal" ? <Thermal b={b} shop={shop} logo={details?.logoUrl} lines={headerLines(details)} roll={fmt.roll} earlier={earlier} /> : <Sheet b={b} shop={shop} logo={details?.logoUrl} details={details} size={fmt.size} earlier={earlier} />}
     </>
   );
 }
 
 /** Full-page invoice for A3 / A4 / A5 — the same layout as the invoice page (header, billed to, items, amount in words,
     totals, signature), scaled by the paper size. */
-function Sheet({ b, shop, logo, details, size }: { b: Bill; shop: string; logo?: string; details?: ShopDetails; size: "A3" | "A4" | "A5" }) {
+function Sheet({ b, shop, logo, details, size, earlier = [] }: { b: Bill; shop: string; logo?: string; details?: ShopDetails; size: "A3" | "A4" | "A5"; earlier?: Bill[] }) {
   const date = new Date(b.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: TZ });
   const time = new Date(b.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: TZ });
   const addr = (details?.address ?? "").split("\n").filter(Boolean).join(", ");
@@ -169,6 +178,24 @@ function Sheet({ b, shop, logo, details, size }: { b: Bill; shop: string; logo?:
         {b.customerPhone ? <p className="inv__mono">+91 {b.customerPhone}</p> : <p className="inv__it">Walk-in Counter Sale</p>}
       </section>
 
+      {earlier.length > 0 && (
+        <section style={{ margin: "0 0 10px", padding: "8px 10px", border: "1px solid #999", borderRadius: 4, fontSize: "0.9em" }}>
+          <b style={{ textTransform: "uppercase", letterSpacing: ".06em" }}>Billed first — already paid</b>
+          {earlier.map((p) => (
+            <div key={p.id} style={{ marginTop: 6 }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <b>
+                  Part {p.part} · {p.invoiceNo}
+                  {holdNote(p) ? ` · ${holdNote(p)}` : ""}
+                </b>
+                <b>{inr(p.total)}</b>
+              </div>
+              <div>{p.items.filter((i) => !i.free).map((i) => `${i.qty} × ${i.name}${afterHold(i)}`).join(", ")}</div>
+            </div>
+          ))}
+          <div style={{ marginTop: 6, fontWeight: 700 }}>This bill (Part {b.part}) is below. Whole order: ₹{inr(orderTotals(b, earlier).orderTotal)}</div>
+        </section>
+      )}
       <table className="inv__tbl">
         <thead>
           <tr>
@@ -325,7 +352,7 @@ function Sheet({ b, shop, logo, details, size }: { b: Bill; shop: string; logo?:
   );
 }
 
-function Thermal({ b, shop, logo, lines, roll }: { b: Bill; shop: string; logo?: string; lines: string[]; roll: 2 | 3 }) {
+function Thermal({ b, shop, logo, lines, roll, earlier = [] }: { b: Bill; shop: string; logo?: string; lines: string[]; roll: 2 | 3; earlier?: Bill[] }) {
   return (
     <div className={`rcpt rcpt--${roll}`} style={{ width: `${ROLL_MM[roll][1]}mm` }}>
       {!logo || logo === "/logo.png" ? (
@@ -355,6 +382,24 @@ function Thermal({ b, shop, logo, lines, roll }: { b: Bill; shop: string; logo?:
       {holdNote(b) && <div>{holdNote(b)}</div>}
       {b.customerName && <div>{b.customerName}{b.customerPhone ? ` · ${b.customerPhone}` : ""}</div>}
       <hr />
+      {earlier.length > 0 && (
+        <>
+          <div><b>BILLED FIRST (PAID)</b></div>
+          {earlier.map((p) => (
+            <div key={p.id}>
+              <div className="row">
+                <span>Part {p.part} · {p.invoiceNo.slice(-7)}</span>
+                <span>{rupee(p.total)}</span>
+              </div>
+              {p.items.filter((i) => !i.free).map((i, k) => (
+                <div key={k}>{i.qty} × {i.name}{afterHold(i)}</div>
+              ))}
+            </div>
+          ))}
+          <hr />
+          <div><b>THIS BILL · PART {b.part}</b></div>
+        </>
+      )}
       {b.items.map((i, k) => (
         <div key={k}>
           <div>{i.free ? `FREE GIFT · ${i.name}` : `${i.name}${afterHold(i)}`}</div>

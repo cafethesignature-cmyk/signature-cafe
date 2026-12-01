@@ -199,6 +199,8 @@ export const bills = pgTable(
     /** times the bill was held in Billing, and its part number when an order was billed in parts */
     holds: integer("holds").notNull().default(0),
     part: integer("part").notNull().default(0),
+    /** shared by every part of one order billed in parts ("" = not billed in parts) */
+    orderGroup: text("order_group").notNull().default(""),
     createdAt: ms("created_at").notNull(),
   },
   (t) => [uniqueIndex("bills_invoice_uq").on(t.invoiceNo), uniqueIndex("bills_client_key_uq").on(t.clientKey), index("bills_created_idx").on(t.createdAt)],

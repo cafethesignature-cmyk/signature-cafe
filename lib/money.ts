@@ -186,3 +186,13 @@ export function numberToWords(num: number): string {
 export const holdNote = (b: Pick<Bill, "holds" | "part">) => [b.holds ? `Held ${b.holds}×` : "", b.part ? `Part ${b.part}` : ""].filter(Boolean).join(" · ");
 /** Marks an item ordered while its bill was on hold. */
 export const afterHold = (i: Pick<OrderItem, "held">) => (i.held ? ` (after hold${i.held > 1 ? ` ${i.held}` : ""})` : "");
+
+/** The parts billed before this one, from any list of bills (parts share an order group), oldest first. */
+export const earlierParts = (b: Pick<Bill, "id" | "orderGroup" | "part">, all: Bill[]) =>
+  b.orderGroup ? all.filter((x) => x.orderGroup === b.orderGroup && x.id !== b.id && x.status === "completed" && x.part < b.part).sort((p, q) => p.part - q.part) : [];
+
+/** What the earlier parts of an order add up to, and the whole order. */
+export const orderTotals = (b: Pick<Bill, "total">, earlier: Pick<Bill, "total">[]) => {
+  const paidEarlier = round2(earlier.reduce((a, p) => a + p.total, 0));
+  return { paidEarlier, orderTotal: round2(paidEarlier + b.total) };
+};

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ORDER_TYPE_LABEL, UPI_CHANNELS, type Bill, type HeldBill, type UpiChannel, type Coupon, type DiscountType, type OrderItem, type OrderType, type PayMethod } from "@/lib/types";
-import { checkCoupon, computeBill, couponStatus, mergeItems, round2, rupee, shopToday } from "@/lib/money";
+import { checkCoupon, computeBill, earlierParts, couponStatus, mergeItems, round2, rupee, shopToday } from "@/lib/money";
 import { useAdmin, whoIs, type FloorTab } from "./Store";
 import Catalog from "./Catalog";
 import PrintModal from "./PrintModal";
@@ -40,7 +40,7 @@ const sigOf = (f: FloorTab) => f.orders.map((o) => o.id + o.status).join("|");
     everything as it was — it is only cleared when the bill is saved (or the cashier clears it). */
 type Draft = {
   mode: "tab" | "counter"; sel: string | null; lines: Line[]; name: string; phone: string; sig: string; coupon: string; mType: DiscountType; mVal: string; extra: string; orderType: OrderType; pack: string | null; billKey: string;
-  holds: number; part: number; heldId: string | null; billedBefore: BilledPart[];
+  holds: number; part: number; heldId: string | null; billedBefore: BilledPart[]; orderGroup: string;
   isGst: boolean; gstPct: string; pay: PayMethod; received: string; splitCash: string; splitCard: string; splitUpi: string; upiVia: UpiChannel | ""; linkSent: boolean; lSel: string; lPts: string; addedGifts: string[];
 };
 let DRAFT: Draft | null = null;
@@ -56,7 +56,7 @@ const seqPast = (keys: number[]) => {
 };
 const filled = (l: Line) => !!l.name.trim() || Number(l.price) > 0;
 /** What a held bill keeps: the order and the customer. Payment is chosen again when it is resumed. */
-type HeldDraft = { lines: Line[]; name: string; phone: string; orderType: OrderType; pack: string | null; coupon: string; mType: DiscountType; mVal: string; extra: string; isGst: boolean; part: number; billedBefore: BilledPart[] };
+type HeldDraft = { lines: Line[]; name: string; phone: string; orderType: OrderType; pack: string | null; coupon: string; mType: DiscountType; mVal: string; extra: string; isGst: boolean; part: number; billedBefore: BilledPart[]; orderGroup: string };
 const linesOf = (f: FloorTab): Line[] => {
   const items = mergeItems(f.orders.filter((o) => o.status !== "cancelled").flatMap((o) => o.items));
   return items.length ? items.map((i) => ({ key: ++seq, productId: i.productId, name: i.name, price: String(i.price), qty: i.qty })) : [blank()];
@@ -93,7 +93,8 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
   const [firstKey] = useState(() => d?.billKey || newBillKey());
   const billKey = useRef(firstKey);
   const [isGst, setIsGst] = useState(d?.isGst ?? s.settings.gstDefault);
-  const gstPct = String(s.settings.gstRate); // fixed — set in Settings → GST
+  /* starts at the shop rate from Settings → GST (9% by default); staff can change it for this bill */
+  const [gstPct, setGstPct] = useState(d?.gstPct ?? String(s.settings.gstRate));
   const [pay, setPay] = useState<PayMethod>(d?.pay ?? "cash");
   const [received, setReceived] = useState(d?.received ?? "");
   const [splitCash, setSplitCash] = useState(d?.splitCash ?? "");
@@ -107,6 +108,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
   const [joined, setJoined] = useState<Joined | null>(null); // a customer just added to loyalty: the welcome-message step
   const [holds, setHolds] = useState(d?.holds ?? 0); // times this bill has been put on hold
   const [part, setPart] = useState(d?.part ?? 0); // parts of this customer's order already billed with the tick boxes
+  const [orderGroup, setOrderGroup] = useState(d?.orderGroup ?? ""); // shared by the parts of this order, so the last bill can show the earlier ones
   const [billedBefore, setBilledBefore] = useState<BilledPart[]>(d?.billedBefore ?? []);
   const [heldId, setHeldId] = useState<string | null>(d?.heldId ?? null); // the held record this bill was resumed from
   const [addedGifts, setAddedGifts] = useState<string[]>(d?.addedGifts ?? []); // free gifts (by what entitles them) staff added to this bill
@@ -124,8 +126,8 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
 
   // remember the bill as it is typed, so leaving this page and coming back doesn't lose it
   useEffect(() => {
-    DRAFT = { billKey: billKey.current, mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, holds, part, heldId, billedBefore, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts };
-  }, [mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, holds, part, heldId, billedBefore, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts]);
+    DRAFT = { billKey: billKey.current, mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, holds, part, heldId, billedBefore, orderGroup, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts };
+  }, [mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, holds, part, heldId, billedBefore, orderGroup, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts]);
 
   /* a customer whose birthday is already saved shows it, so staff only fill it in when it is new */
   const savedDob = useMemo(() => s.birthdays.find((b) => b.phone === phone)?.dob ?? "", [s.birthdays, phone]);
@@ -240,6 +242,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     setOrderType("dine_in");
     setPack(null);
     setIsGst(s.settings.gstDefault);
+    setGstPct(String(s.settings.gstRate));
     setPay("cash");
     setReceived("");
     setSplitCash("");
@@ -251,6 +254,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     setHolds(0);
     setPart(0);
     setBilledBefore([]);
+    setOrderGroup("");
     setHeldId(null);
     if (!keepMode) setMode("counter");
   };
@@ -416,6 +420,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
       ...loy.payload,
       holds,
       part: leftOver.length || part ? part + 1 : 0,
+      orderGroup: leftOver.length || part ? orderGroup || billKey.current : "",
     });
     setBusy(false);
     if (!r.ok) {
@@ -424,14 +429,14 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     }
     const b = r.result;
     if (dob && okPhone(phone) && dob !== savedDob) await act("birthday.save", { phone, name, dob }); // best effort — the bill is already saved
-    if (w) w.location.href = waLink(b.customerPhone, billText(b, shop, s.settings.publicUrl));
-    if (via === "print") print(<Receipt b={b} shop={shop} details={s.settings} fmt={fmt} showLoyalty={s.loyaltyEarn.display.receiptSummary} />);
+    if (w) w.location.href = waLink(b.customerPhone, billText(b, shop, s.settings.publicUrl, earlierParts(b, s.bills)));
+    if (via === "print") print(<Receipt b={b} earlier={earlierParts(b, s.bills)} shop={shop} details={s.settings} fmt={fmt} showLoyalty={s.loyaltyEarn.display.receiptSummary} />);
     setSaveOpen(false);
     setDone(b);
     if (leftOver.length) {
       /* Billed only the ticked items: the rest stay on screen for this customer's next bill. */
       const rest = leftOver.map((l) => ({ ...l, skip: false }));
-      const keep = { name, phone, holds, heldId, part: part + 1, orderType, billed: [...billedBefore, { part: part + 1, invoiceNo: b.invoiceNo, items: items.filter((i) => !i.free).map((i) => ({ productId: i.productId, name: i.name, qty: i.qty })) }] };
+      const keep = { name, phone, holds, heldId, part: part + 1, orderType, group: orderGroup || billKey.current, billed: [...billedBefore, { part: part + 1, invoiceNo: b.invoiceNo, items: items.filter((i) => !i.free).map((i) => ({ productId: i.productId, name: i.name, qty: i.qty })) }] };
       reset();
       setLines(rest);
       setName(keep.name);
@@ -439,10 +444,11 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
       setHolds(keep.holds);
       setPart(keep.part);
       setBilledBefore(keep.billed);
+      setOrderGroup(keep.group);
       setOrderType(keep.orderType);
       if (keep.heldId) {
         setHeldId(keep.heldId);
-        const draft: HeldDraft = { lines: rest, name: keep.name, phone: keep.phone, orderType: keep.orderType, pack: null, coupon: "", mType: "amount", mVal: "", extra: "", isGst: s.settings.gstDefault, part: keep.part, billedBefore: keep.billed };
+        const draft: HeldDraft = { lines: rest, name: keep.name, phone: keep.phone, orderType: keep.orderType, pack: null, coupon: "", mType: "amount", mVal: "", extra: "", isGst: s.settings.gstDefault, part: keep.part, billedBefore: keep.billed, orderGroup: keep.group };
         await act("held.save", { id: keep.heldId, customerName: keep.name, customerPhone: keep.phone, total: rest.reduce((a, l) => a + (Number(l.price) || 0) * l.qty, 0), itemCount: rest.reduce((a, l) => a + l.qty, 0), holds: Math.max(1, keep.holds), draft });
       }
       toast({ kind: "info", title: `Part ${keep.part} billed — ${rest.length} item${rest.length === 1 ? "" : "s"} left for the next bill.` });
@@ -457,7 +463,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
      the next customer. Resuming brings it back; anything added after that is marked as ordered after the hold. */
   const holdNow = async (): Promise<boolean> => {
     if (!filledLines.length || busy) return false;
-    const draft: HeldDraft = { lines: filledLines, name, phone, orderType, pack, coupon, mType, mVal, extra, isGst, part, billedBefore };
+    const draft: HeldDraft = { lines: filledLines, name, phone, orderType, pack, coupon, mType, mVal, extra, isGst, part, billedBefore, orderGroup };
     // unticked items are still part of what is held, so the shown total counts them too
     const total = leftOver.length ? round2(filledLines.reduce((a, l) => a + (Number(l.price) || 0) * l.qty, 0)) : calc.total;
     setBusy(true); // a double tap must not park the same bill twice
@@ -491,6 +497,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     setIsGst(dr.isGst ?? s.settings.gstDefault);
     setPart(dr.part ?? 0);
     setBilledBefore(Array.isArray(dr.billedBefore) ? dr.billedBefore : []);
+    setOrderGroup(dr.orderGroup ?? "");
     setHolds(h.holds);
     setHeldId(h.id);
   };
@@ -1000,7 +1007,11 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
                     GST <span className="text-[10px] font-bold uppercase tracking-wide text-amber-800/70">(added)</span>
                   </span>
                   <span className="flex items-center gap-2">
-                    <span className="rounded-lg bg-slate-100 px-3 py-2 text-[14px] font-bold text-slate-800" title="Set in Settings → GST">{gstPct}%</span>
+                    <span className="flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1" title={`Shop rate is ${s.settings.gstRate}% (Settings → GST). Change it here for this bill only.`}>
+                      <input type="number" min={0} max={100} step="0.5" inputMode="decimal" value={gstPct} onChange={(e) => setGstPct(e.target.value)} onBlur={() => gstPct === "" && setGstPct(String(s.settings.gstRate))} className="h-8 w-14 rounded-md border border-slate-300 bg-white px-1.5 text-right text-[14px] font-bold text-slate-800 outline-none focus:border-slate-500" aria-label="GST percent" />
+                      <b className="text-[14px] text-slate-800">%</b>
+                      {Number(gstPct) !== s.settings.gstRate && <button type="button" onClick={() => setGstPct(String(s.settings.gstRate))} className="ml-1 text-[11px] font-bold text-red-600 hover:underline" title="Back to the shop rate">reset</button>}
+                    </span>
                     <b className="adm-num w-24 text-right font-semibold text-slate-700">{rupee(calc.gstAmount)}</b>
                   </span>
                 </div>
@@ -1249,10 +1260,10 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
             <div className={cx("grid w-full gap-2", done.customerPhone ? "grid-cols-3" : "grid-cols-2")}>
               {done.customerPhone && (
                 <span className="flex gap-1.5">
-                  <a href={waLink(done.customerPhone, billText(done, shop, s.settings.publicUrl))} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-[#22c55e] px-3 text-[13px] font-semibold text-white hover:bg-[#16a34a]">
+                  <a href={waLink(done.customerPhone, billText(done, shop, s.settings.publicUrl, earlierParts(done, s.bills)))} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-[#22c55e] px-3 text-[13px] font-semibold text-white hover:bg-[#16a34a]">
                     <WaIcon size={16} /> WhatsApp
                   </a>
-                  <WaEdit className="h-10 w-10 rounded-xl" to={done.customerPhone} text={() => billText(done, shop, s.settings.publicUrl)} onSend={(t) => openWa(waLink(done.customerPhone, t))} />
+                  <WaEdit className="h-10 w-10 rounded-xl" to={done.customerPhone} text={() => billText(done, shop, s.settings.publicUrl, earlierParts(done, s.bills))} onSend={(t) => openWa(waLink(done.customerPhone, t))} />
                 </span>
               )}
               <Btn icon="print" className="w-full" onClick={() => setPrintFor(done)}>
