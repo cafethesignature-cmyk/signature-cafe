@@ -5,7 +5,6 @@ import { useState } from "react";
 import type { Order } from "@/lib/types";
 import { rupee } from "@/lib/money";
 import { useAdmin, whoIs, type FloorTab } from "./Store";
-import { Qr, downloadQrPng } from "./Qr";
 import Catalog from "./Catalog";
 import { Badge, Btn, Drawer, Empty, Field, Icon, Kpi, Modal, Page, PageHead, SearchBox, ago, cx, fmtTime, inputCls, type BadgeTone } from "./kit";
 
@@ -26,7 +25,7 @@ function status(f: FloorTab): { tone: BadgeTone; label: string; bar: string } {
 
 
 export default function TabsPage({ focus }: { focus?: string }) {
-  const { s, floor, act, confirm, toast, base, now, print } = useAdmin();
+  const { floor, act, confirm, toast, now } = useAdmin();
   const [sel, setSel] = useState<string | null>(focus ?? null);
   const [guestForm, setGuestForm] = useState<null | { id: string; customerName: string; customerPhone: string }>(null);
   const [startForm, setStartForm] = useState<null | { name: string; phone: string }>(null);
@@ -45,7 +44,6 @@ export default function TabsPage({ focus }: { focus?: string }) {
   const running = floor.reduce((a, x) => a + x.total, 0);
   const fresh = floor.reduce((a, x) => a + x.fresh, 0);
   const billReq = floor.filter((x) => x.billRequested).length;
-  const localOnly = /\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(base);
 
   const setOrder = async (o: Order, next: Order["status"]) => {
     if (next === "cancelled") {
@@ -71,15 +69,6 @@ export default function TabsPage({ focus }: { focus?: string }) {
         }
       />
 
-      {localOnly && (
-        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
-          <Icon name="alert" size={18} className="text-amber-600" />
-          <span className="flex-1">
-            The QR code points to <b>{base}</b>, which guests&apos; phones can&apos;t open. Set the address phones use (your domain or this computer&apos;s Wi-Fi IP) in <b>Settings</b> before printing.
-          </span>
-        </div>
-      )}
-
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi label="Open tabs" value={floor.length} hint="Guests with a running tab" icon="users" tone="emerald" />
         <Kpi label="Running on tabs" value={rupee(running)} hint="Not yet billed" icon="rupee" tone="sky" />
@@ -89,34 +78,11 @@ export default function TabsPage({ focus }: { focus?: string }) {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <SearchBox value={q} onChange={setQ} placeholder="Find a tab by name or mobile" className="w-full sm:w-80" />
-        <span className="flex items-center gap-2 text-[12px] text-slate-400">
-          Guests order at
-          <a href={base} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-600 hover:underline">
-            {base}
-          </a>
-          <button
-            type="button"
-            className="font-semibold text-slate-500 hover:text-slate-800"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(base);
-                toast({ kind: "ok", title: "Link copied" });
-              } catch {
-                toast({ kind: "err", title: "Couldn't copy — select the link and copy it manually." });
-              }
-            }}
-          >
-            Copy
-          </button>
-          <button type="button" className="font-semibold text-slate-500 hover:text-slate-800" onClick={() => downloadQrPng(base, "order-qr.png")}>
-            QR PNG
-          </button>
-        </span>
       </div>
 
       {!floor.length ? (
         <Empty icon="qr" title="No open tabs">
-          A tab opens when a guest sends their first order. Taking an order by hand? Use <b>Start a tab</b>.
+          Use <b>Start a tab</b> to open one for a guest.
         </Empty>
       ) : !shown.length ? (
         <Empty icon="search" title="No tab matches">

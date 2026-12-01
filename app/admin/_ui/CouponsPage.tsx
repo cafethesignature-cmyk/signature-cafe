@@ -300,7 +300,7 @@ export default function CouponsPage() {
             `${blasting.audience === "loyalty" ? "Exclusive for our loyalty members at {shop}" : "A special offer from {shop}"}: *${blasting.percent}% OFF*${blasting.minOrder ? ` on orders of ${rupee(blasting.minOrder)}+` : ""}${blasting.expiresAt ? `, valid till ${ddmmyyyy(blasting.expiresAt)}` : ""}.`,
             "",
             `Code: *${blasting.code}*`,
-            "Show it at billing, or enter it when you order from your phone.",
+            "Show it at billing to redeem.",
           ].join("\n")}
           onSent={(m) => act("coupon.send", { id: blasting.id, phone: m.phone, name: m.name, restricted: blasting.restricted, via: "whatsapp" })}
           onClose={() => setBlastId(null)}

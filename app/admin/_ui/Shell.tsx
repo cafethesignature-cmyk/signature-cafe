@@ -136,7 +136,7 @@ function Settings({ onClose }: { onClose: () => void }) {
           </div>
           <Field label="Address" hint="One line per row"><textarea className={cx(inputCls, "h-20 resize-none py-2 leading-snug")} value={form.address} onChange={set("address")} /></Field>
           <Field label="Google Maps link"><input className={inputCls} value={form.mapsUrl} maxLength={500} onChange={set("mapsUrl")} placeholder="https://maps.app.goo.gl/…" /></Field>
-          <Field label="Website address" hint="The address customers open. QR codes and WhatsApp payment links use it, so it must be your live website."><input className={inputCls} inputMode="url" autoCapitalize="none" value={form.publicUrl} maxLength={200} onChange={set("publicUrl")} placeholder="https://signaturecafe.vercel.app" /></Field>
+          <Field label="Website address" hint="WhatsApp payment, invoice, coupon and wallet links use it, so it must be your live website."><input className={inputCls} inputMode="url" autoCapitalize="none" value={form.publicUrl} maxLength={200} onChange={set("publicUrl")} placeholder="https://signaturecafe.vercel.app" /></Field>
         </Sec>
 
         <Sec title="Logo" desc="Upload a PNG or JPG, or paste an image link. Blank uses the built-in icon.">
