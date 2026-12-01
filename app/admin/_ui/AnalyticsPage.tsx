@@ -3,8 +3,8 @@
 import { Fragment, useMemo, useState } from "react";
 import { UPI_CHANNELS, type Bill, type Product } from "@/lib/types";
 import { entries } from "@/lib/variants";
-import { round2, rupee, shopToday } from "@/lib/money";
-import { completedIn, customerStats, expensesIn, gstReport, isoWeek, itemStats, monthly, rangeOf, splitGst, startOfWeek, paymentStats, summary, weekly, type Period } from "@/lib/analytics";
+import { payLabel, round2, rupee, shopToday } from "@/lib/money";
+import { completedIn, customerStats, realName, expensesIn, gstReport, isoWeek, itemStats, monthly, rangeOf, splitGst, startOfWeek, paymentStats, summary, weekly, type Period } from "@/lib/analytics";
 import Link from "next/link";
 import { useAdmin } from "./Store";
 import { useLedger } from "./ledger";
@@ -53,30 +53,30 @@ function Columns({ data, height = 200, empty }: { data: { label: string; full: s
   );
 }
 
-function SourceSplit({ tab, counter }: { tab: number; counter: number }) {
-  const max = Math.max(tab, counter, 1);
+/** Dine-in vs Takeaway: bills and revenue for each, with a bar of their share of revenue. */
+function TypeSplit({ dineN, dineRev, takeN, takeRev }: { dineN: number; dineRev: number; takeN: number; takeRev: number }) {
+  const total = dineRev + takeRev || 1;
   const rows = [
-    { label: "Customer tabs (QR)", n: tab, text: "text-red-600", bar: "bg-red-600" },
-    { label: "Counter", n: counter, text: "text-emerald-600", bar: "bg-emerald-500" },
+    { l: "Dine-in", n: dineN, v: dineRev, c: "bg-sky-500" },
+    { l: "Takeaway", n: takeN, v: takeRev, c: "bg-amber-500" },
   ];
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {rows.map((r) => (
-        <div key={r.label}>
-          <div className="mb-2 flex items-center justify-between">
-            <span className={cx("text-[11px] font-bold uppercase tracking-[0.14em]", r.text)}>{r.label}</span>
-            <b className="adm-num text-[15px] text-slate-900">{r.n}</b>
+        <div key={r.l}>
+          <div className="mb-1.5 flex items-baseline justify-between gap-3 text-[13px]">
+            <span className="font-bold uppercase tracking-[0.12em] text-slate-600">{r.l}</span>
+            <span className="text-slate-500">
+              {r.n} bill{r.n === 1 ? "" : "s"} · <b className="adm-num text-slate-900">{rupee(r.v)}</b> · {Math.round((r.v / total) * 100)}%
+            </span>
           </div>
-          <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
-            {r.n > 0 && <div className={cx("adm-fill h-full rounded-full", r.bar)} style={{ width: `${(r.n / max) * 100}%` }} />}
-          </div>
+          <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">{r.v > 0 && <div className={cx("adm-fill h-full rounded-full", r.c)} style={{ width: `${(r.v / total) * 100}%` }} />}</div>
         </div>
       ))}
     </div>
   );
 }
 
-/** GST invoices vs non-GST bills: how revenue splits, and the tax collected on the GST side. */
 function GstSplit({ gstN, gstRev, gst, taxable, nonGstN, nonGstRev }: { gstN: number; gstRev: number; gst: number; taxable: number; nonGstN: number; nonGstRev: number }) {
   const total = gstRev + nonGstRev;
   const pct = (v: number) => (total > 0 ? (v / total) * 100 : 0);
@@ -239,7 +239,7 @@ const td = "px-4 py-3.5 text-[13px]";
 /* ---------------- page ---------------- */
 
 export default function AnalyticsPage() {
-  const { s, floor, now } = useAdmin();
+  const { s, now } = useAdmin();
   const [period, setPeriod] = useState<Period>("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -254,11 +254,14 @@ export default function AnalyticsPage() {
   const sum = summary(inPeriod);
   const pay = paymentStats(inPeriod);
   const tsum = summary(today);
+  const tpay = paymentStats(today);
 
   const year = new Date().getFullYear();
   const months = monthly(s.bills, year);
   const yearTotal = months.reduce((a, b) => a + b, 0);
-  const activeMonths = new Date().getMonth() + 1;
+  /* average over the months the shop has been selling this year (from its first month with sales), not all of them */
+  const firstMonth = months.findIndex((v) => v > 0);
+  const activeMonths = firstMonth < 0 ? 1 : new Date().getMonth() - firstMonth + 1;
   const wkStart = startOfWeek();
   const week = weekly(s.bills, wkStart);
   const wk = isoWeek();
@@ -304,13 +307,17 @@ export default function AnalyticsPage() {
           ["GST collected", sum.gst],
           ["Net earnings", net],
           ["Completed bills", sum.count],
-          ["Online bills", sum.tabN],
-          ["Offline bills", sum.counterN],
-          ["Online revenue", sum.tabRev],
-          ["Offline revenue", sum.counterRev],
+          ["Dine-in bills", sum.dineN],
+          ["Dine-in revenue", sum.dineRev],
+          ["Takeaway bills", sum.takeN],
+          ["Takeaway revenue", sum.takeRev],
+          ["Packaging charges collected", sum.packaging],
           ["Items sold", sum.items],
           ["Avg order value", Math.round(sum.aov)],
           ["Discounts given", sum.discount],
+          ["  Coupon discounts", sum.couponDisc],
+          ["  Manual discounts", sum.manualDisc],
+          ["  Loyalty discounts", sum.loyaltyDisc],
           ["Discounted bills", sum.discounted],
           ["Top product", sum.top],
           [],
@@ -323,11 +330,11 @@ export default function AnalyticsPage() {
       {
         name: "Bills",
         rows: [
-          ["Invoice", "Date", "Time", "Source", "Customer", "Phone", "Items", "Subtotal", "Discount", "Coupon", "Extra", "GST %", "Taxable", "GST amount", "Total", "Payment", "Status"],
+          ["Invoice", "Date", "Time", "Order type", "Customer", "Phone", "Items", "Subtotal", "Discount", "Coupon", "Extra", "Packaging", "GST %", "Taxable", "GST amount", "Total", "Payment", "Status"],
           ...inPeriod
             .slice()
             .sort((a, b) => b.createdAt - a.createdAt)
-            .map((b) => [b.invoiceNo, fmtDate(b.createdAt), fmtTime(b.createdAt), b.source, b.customerName, b.customerPhone, b.itemCount, b.subtotal, b.discount, b.couponCode ?? "", b.extra, b.gstPercent, b.taxableAmount, b.gstAmount, b.total, b.payment, b.status]),
+            .map((b) => [b.invoiceNo, fmtDate(b.createdAt), fmtTime(b.createdAt), b.orderType === "takeaway" ? "Takeaway" : "Dine-in", b.customerName, b.customerPhone, b.itemCount, b.subtotal, b.discount, b.couponCode ?? "", b.extra, b.packaging ?? 0, b.gstPercent, b.taxableAmount, b.gstAmount, b.total, b.payment, b.status]),
         ],
       },
       {
@@ -458,9 +465,9 @@ export default function AnalyticsPage() {
         <div className="adm-in space-y-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Kpi label="Net earnings" value={rupee(net)} hint={sum.gst > 0 ? "Revenue − GST − expenses" : "Revenue − expenses"} icon="rupee" tone={net >= 0 ? "emerald" : "red"} />
-            <Kpi label="Total revenue" value={rupee(sum.revenue)} hint={sum.gst > 0 ? `Includes ${rupee(sum.gst)} GST collected` : "Customer tabs + counter combined"} icon="rupee" tone="emerald" details={<RevenueBreakdown bills={inPeriod} periodLabel={periodLabel} />} />
+            <Kpi label="Total revenue" value={rupee(sum.revenue)} hint={sum.gst > 0 ? `Includes ${rupee(sum.gst)} GST collected` : "All completed bills"} icon="rupee" tone="emerald" details={<RevenueBreakdown bills={inPeriod} periodLabel={periodLabel} />} />
             <Kpi label="Total expenses" value={rupee(expensesTotal)} hint="From the Expenses tab" icon="bag" tone="rose" />
-            <Kpi label="Discounts given" value={rupee(sum.discount)} hint={`${sum.discounted} discounted bills`} icon="coupon" tone="violet" />
+            <Kpi label="Discounts given" value={rupee(sum.discount)} hint={`${sum.discounted} discounted bill${sum.discounted === 1 ? "" : "s"}`} icon="coupon" tone="violet" />
           </div>
           <p className="rounded-xl border border-slate-100 bg-white px-4 py-2.5 text-center text-[12.5px] font-semibold text-slate-500">
             Calculation: <b className="text-slate-800">Revenue {rupee(sum.revenue)}</b>
@@ -472,18 +479,16 @@ export default function AnalyticsPage() {
             − <b className="text-slate-800">Expenses {rupee(expensesTotal)}</b> = <b className={net >= 0 ? "text-emerald-600" : "text-red-600"}>{rupee(net)}</b>
           </p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Kpi label="Completed bills" value={sum.count} hint="Online + offline bills" icon="billing" tone="amber" />
-            <Kpi label="Online revenue" value={rupee(sum.tabRev)} hint="Customer tabs and online orders" icon="utensils" tone="sky" />
-            <Kpi label="Offline revenue" value={rupee(sum.counterRev)} hint="Walk-in counter sales" icon="bag" tone="violet" />
+            <Kpi label="Completed bills" value={sum.count} hint="Void bills not counted" icon="billing" tone="amber" />
+            <Kpi label="Avg bill value" value={rupee(Math.round(sum.aov))} hint="Revenue ÷ completed bills" icon="zap" tone="orange" />
+            <Kpi label="Items sold" value={sum.items} hint="Paid items (free gifts not counted)" icon="box" tone="violet" />
             <Kpi label="GST collected" value={rupee(sum.gst)} hint={`${sum.gstN} GST invoice${sum.gstN === 1 ? "" : "s"} of ${sum.count}`} icon="percent" tone="amber" />
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <Kpi label="Online bills" value={sum.tabN} hint="Customer tabs settled" icon="tables" tone="rose" />
-            <Kpi label="Offline bills" value={sum.counterN} hint="Walk-in bills" icon="bag" tone="sky" />
-            <Kpi label="Online share" value={`${sum.revenue > 0 ? Math.round((sum.tabRev / sum.revenue) * 100) : 0}%`} hint="Of total revenue from online orders" icon="percent" tone="emerald" />
-            <Kpi label="Total items sold" value={sum.items} hint="From completed bills" icon="box" tone="violet" />
-            <Kpi label="Avg order value" value={rupee(Math.round(sum.aov))} hint="Per completed bill" icon="zap" tone="orange" />
-            <Kpi label="Top product" value={sum.top} hint="Most sold item" icon="star" tone="amber" small />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Kpi label="Dine-in" value={rupee(sum.dineRev)} hint={`${sum.dineN} bill${sum.dineN === 1 ? "" : "s"}`} icon="utensils" tone="sky" />
+            <Kpi label="Takeaway" value={rupee(sum.takeRev)} hint={`${sum.takeN} bill${sum.takeN === 1 ? "" : "s"}`} icon="bag" tone="amber" />
+            <Kpi label="Packaging collected" value={rupee(sum.packaging)} hint="Takeaway packaging charges" icon="box" tone="emerald" />
+            <Kpi label="Most sold item" value={sum.top} hint={sum.topQty ? `${sum.topQty} sold` : "No sales yet"} icon="star" tone="amber" small />
           </div>
 
           {/* Two balanced columns: the browser flows the cards down the first column and
@@ -544,8 +549,8 @@ export default function AnalyticsPage() {
                 <p className="text-[13px] text-slate-400">No bills in this period.</p>
               )}
             </Card>
-            <Card title="Order Source">
-              <SourceSplit tab={sum.tabN} counter={sum.counterN} />
+            <Card title="Dine-in vs Takeaway">
+              {sum.count ? <TypeSplit dineN={sum.dineN} dineRev={sum.dineRev} takeN={sum.takeN} takeRev={sum.takeRev} /> : <p className="text-[13px] text-slate-400">No bills in this period.</p>}
             </Card>
             <Card title="Payment mode" right={pay.splitN ? <span className="text-[12px] text-slate-500">{pay.splitN} split bill{pay.splitN === 1 ? "" : "s"}</span> : undefined}>
               <dl className="space-y-2 text-[13px]">
@@ -557,7 +562,7 @@ export default function AnalyticsPage() {
             <Card title="Stock movement" right={<Link href="/admin/inventory/movements" className="text-[12px] font-bold text-red-600 hover:underline">Open</Link>}>
               <dl className="space-y-2 text-[13px]">
                 <div className="flex justify-between"><dt className="text-slate-500">Stock added</dt><dd className="font-bold text-emerald-600">+{stock.added}</dd></div>
-                <div className="flex justify-between"><dt className="text-slate-500">Units sold</dt><dd className="font-bold text-slate-900">{stock.sold}</dd></div>
+                <div className="flex justify-between"><dt className="text-slate-500">Units sold <span className="text-[11px] text-slate-400">(stock-tracked items)</span></dt><dd className="font-bold text-slate-900">{stock.sold}</dd></div>
                 {stock.removed > 0 && <div className="flex justify-between"><dt className="text-slate-500">Removed (waste / own use)</dt><dd className="font-bold text-slate-900">{stock.removed}</dd></div>}
                 <div className="flex justify-between"><dt className="text-slate-500">Returned (cancel / void)</dt><dd className="font-bold text-slate-900">+{stock.returned}</dd></div>
                 <div className="flex justify-between"><dt className="text-slate-500">Adjustments</dt><dd className="font-bold text-slate-900">{stock.adjusted > 0 ? "+" : ""}{stock.adjusted}</dd></div>
@@ -594,12 +599,13 @@ export default function AnalyticsPage() {
               right={<SearchBox value={q} onChange={setQ} placeholder="Search contact no…" className="w-full sm:w-64" />}
             >
               <div className="overflow-x-auto rounded-xl adm-scroll">
-                <table className="w-full min-w-[560px]">
+                <table className="w-full min-w-[640px]">
                   <thead className="bg-slate-50">
                     <tr>
                       <th className={th}>Invoice ID</th>
                       <th className={th}>Customer no</th>
-                      <th className={th}>Source</th>
+                      <th className={th}>Type</th>
+                      <th className={th}>Payment</th>
                       <th className={th}>Items</th>
                       <th className={cx(th, "text-right")}>Grand total</th>
                     </tr>
@@ -616,7 +622,8 @@ export default function AnalyticsPage() {
                             <span className="block text-[11px] font-normal text-slate-400">{fmtTime(b.createdAt)}</span>
                           </td>
                           <td className={cx(td, "text-slate-700")}>{b.customerPhone || "—"}</td>
-                          <td className={td}>{b.source === "tab" ? <Badge tone="red">{b.customerName || b.customerPhone || "Tab"}</Badge> : <Badge tone="green">Counter</Badge>}</td>
+                          <td className={td}>{b.orderType === "takeaway" ? <Badge tone="amber">Takeaway</Badge> : <Badge tone="sky">Dine-in</Badge>}</td>
+                          <td className={cx(td, "text-slate-700")}>{payLabel(b)}</td>
                           <td className={cx(td, "text-slate-700")}>{b.itemCount}</td>
                           <td className={cx(td, "text-right font-bold text-slate-900")}>{rupee(b.total)}</td>
                         </tr>
@@ -627,20 +634,20 @@ export default function AnalyticsPage() {
               </div>
             </Card>
             <div className="min-w-0 space-y-5">
-              <Card title={<span className="text-[14px] uppercase tracking-[0.14em] text-slate-900">Live right now</span>}>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-slate-50 p-3">
-                    <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">Open tabs</p>
-                    <p className="adm-num mt-1 text-[22px] font-extrabold">{floor.filter((f) => f.session).length}</p>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 p-3">
-                    <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">Unbilled</p>
-                    <p className="adm-num mt-1 text-[22px] font-extrabold">{rupee(floor.reduce((a, f) => a + f.total, 0))}</p>
-                  </div>
-                </div>
+              <Card title={<span className="text-[14px] uppercase tracking-[0.14em] text-slate-900">Today&apos;s payments</span>}>
+                {today.length ? (
+                  <dl className="space-y-2 text-[13px]">
+                    <div className="flex justify-between"><dt className="text-slate-500">Cash</dt><dd className="font-bold text-slate-900">{rupee(tpay.cash)}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-500">UPI</dt><dd className="font-bold text-slate-900">{rupee(tpay.upi)}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-500">Card</dt><dd className="font-bold text-slate-900">{rupee(tpay.card)}</dd></div>
+                    <div className="flex justify-between border-t border-dashed border-slate-200 pt-2"><dt className="font-semibold text-slate-700">Total</dt><dd className="font-extrabold text-slate-900">{rupee(tpay.cash + tpay.upi + tpay.card)}</dd></div>
+                  </dl>
+                ) : (
+                  <p className="py-6 text-center text-[14px] text-slate-600">No sales today.</p>
+                )}
               </Card>
-              <Card title={<span className="text-[14px] uppercase tracking-[0.14em] text-slate-900">Today&apos;s channel split</span>}>
-                {today.length ? <SourceSplit tab={tsum.tabN} counter={tsum.counterN} /> : <p className="py-8 text-center text-[14px] text-slate-600">No sales today.</p>}
+              <Card title={<span className="text-[14px] uppercase tracking-[0.14em] text-slate-900">Dine-in vs Takeaway today</span>}>
+                {today.length ? <TypeSplit dineN={tsum.dineN} dineRev={tsum.dineRev} takeN={tsum.takeN} takeRev={tsum.takeRev} /> : <p className="py-6 text-center text-[14px] text-slate-600">No sales today.</p>}
               </Card>
               <Card title={<span className="text-[14px] uppercase tracking-[0.14em] text-slate-900">Today&apos;s top items</span>}>
                 <TopItems bills={today} empty="No items sold today." />
@@ -664,8 +671,10 @@ export default function AnalyticsPage() {
               {[
                 { l: "Total discounts given", v: rupee(sum.discount), c: "text-red-600", i: "%" },
                 { l: "Discounted orders", v: String(sum.discounted), c: "text-slate-900", i: "▦" },
-                { l: "Guest-applied coupons", v: `${inPeriod.filter((b) => b.couponSource === "guest").length} · ${rupee(inPeriod.filter((b) => b.couponSource === "guest").reduce((a, b) => a + b.couponDiscount, 0))}`, c: "text-sky-600", i: "☺" },
-                { l: "Avg discount per order", v: rupee(sum.discounted ? Math.round(sum.discount / sum.discounted) : 0), c: "text-slate-900", i: "₹" },
+                { l: "Coupon discounts", v: rupee(sum.couponDisc), c: "text-slate-900", i: "%" },
+                { l: "Manual discounts", v: rupee(sum.manualDisc), c: "text-slate-900", i: "₹" },
+                ...(sum.loyaltyDisc > 0 ? [{ l: "Loyalty discounts", v: rupee(sum.loyaltyDisc), c: "text-slate-900", i: "★" }] : []),
+                { l: "Avg discount per discounted bill", v: rupee(sum.discounted ? Math.round(sum.discount / sum.discounted) : 0), c: "text-slate-900", i: "₹" },
               ].map((x) => (
                 <div key={x.l} className="rounded-2xl border border-stone-100 bg-[#f8f7f3] p-5">
                   <div className="flex items-start justify-between">
@@ -721,7 +730,7 @@ export default function AnalyticsPage() {
                       <tr key={b.id} className="border-b border-slate-100 last:border-0">
                         <td className={cx(td, "font-semibold text-slate-900")}>{b.invoiceNo}</td>
                         <td className={cx(td, "font-medium text-slate-700")}>{b.customerPhone || "—"}</td>
-                        <td className={td}>{b.couponCode ? <span className="inline-flex items-center gap-1.5"><Badge tone="violet">{b.couponCode}</Badge>{b.couponSource === "guest" && <Badge tone="sky">Guest</Badge>}</span> : <span className="text-[12px] text-slate-400">Manual</span>}</td>
+                        <td className={td}>{b.couponCode ? <span className="inline-flex items-center gap-1.5"><Badge tone="violet">{b.couponCode}</Badge></span> : <span className="text-[12px] text-slate-400">Manual</span>}</td>
                         <td className={cx(td, "text-right font-semibold text-slate-800")}>{rupee(b.subtotal)}</td>
                         <td className={cx(td, "text-right font-semibold text-red-600")}>-{rupee(b.discount)}</td>
                       </tr>
@@ -763,7 +772,7 @@ function ProductsTab({ bills, q, setQ }: { bills: Bill[]; q: string; setQ: (v: s
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Units sold" value={stats.reduce((a, x) => a + x.qty, 0)} hint="In the selected period" icon="box" tone="violet" />
         <Kpi label="Products sold" value={stats.length} hint={`of ${s.products.length} on the catalogue`} icon="list" tone="sky" />
-        <Kpi label="Best seller" value={byQty[0]?.name ?? "—"} hint={byQty[0] ? `${byQty[0].qty} pcs` : "No sales yet"} icon="trophy" tone="amber" small />
+        <Kpi label="Most sold" value={byQty[0]?.name ?? "—"} hint={byQty[0] ? `${byQty[0].qty} pcs` : "No sales yet"} icon="trophy" tone="amber" small />
         <Kpi label="Low / sold out" value={low.length} hint="Check the inventory" icon="alert" tone={low.length ? "red" : "slate"} />
       </div>
       <Card title="Product performance" right={<SearchBox value={q} onChange={setQ} placeholder="Search products…" className="w-full sm:w-64" />}>
@@ -855,7 +864,6 @@ function ProductsTab({ bills, q, setQ }: { bills: Bill[]; q: string; setQ: (v: s
 
 function CustomersTab({ bills }: { bills: Bill[] }) {
   const { s } = useAdmin();
-  const tbills = bills.filter((b) => b.source === "tab");
   /* A customer is a mobile number; counter walk-ins without one aren't grouped. */
   const byPhone = new Map<string, Bill[]>();
   for (const b of bills) if (b.customerPhone) byPhone.set(b.customerPhone, [...(byPhone.get(b.customerPhone) ?? []), b]);
@@ -864,7 +872,7 @@ function CustomersTab({ bills }: { bills: Bill[] }) {
       const revenue = mine.reduce((a, b) => a + b.total, 0);
       return {
         phone,
-        name: mine.find((b) => b.customerName)?.customerName ?? "",
+        name: [...mine].sort((x, y) => y.createdAt - x.createdAt).find((b) => realName(b.customerName))?.customerName.trim() ?? "",
         visits: mine.length,
         revenue,
         avg: revenue / mine.length,
@@ -873,20 +881,21 @@ function CustomersTab({ bills }: { bills: Bill[] }) {
     })
     .sort((a, b) => b.revenue - a.revenue);
   const max = rows[0]?.revenue || 1;
-  const revenue = tbills.reduce((a, b) => a + b.total, 0);
-  const durations = tbills
-    .map((b) => {
-      const sess = s.sessions.find((x) => x.id === b.sessionId);
-      return sess ? b.createdAt - sess.openedAt : null;
-    })
-    .filter((x): x is number => x !== null);
+  /* spend per visit over every bill that carries a mobile number */
+  const known = rows.reduce((a, r) => a + r.visits, 0);
+  const knownRevenue = rows.reduce((a, r) => a + r.revenue, 0);
+  /* new = their very first completed bill (ever) falls inside this period */
+  const firstEver = new Map<string, number>();
+  for (const b of s.bills) if (b.status === "completed" && b.customerPhone) firstEver.set(b.customerPhone, Math.min(firstEver.get(b.customerPhone) ?? Infinity, b.createdAt));
+  const periodStart = bills.length ? Math.min(...bills.map((b) => b.createdAt)) : 0;
+  const newCustomers = rows.filter((r) => (firstEver.get(r.phone) ?? 0) >= periodStart).length;
   return (
     <div className="adm-in space-y-5">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Customers" value={rows.length} hint="Different mobiles billed" icon="users" tone="sky" />
         <Kpi label="Repeat customers" value={rows.filter((r) => r.visits > 1).length} hint="Came back in the period" icon="zap" tone="orange" />
-        <Kpi label="Avg spend / visit" value={rupee(tbills.length ? Math.round(revenue / tbills.length) : 0)} hint="Per settled tab" icon="rupee" tone="emerald" />
-        <Kpi label="Avg time on a tab" value={durations.length ? `${Math.round(durations.reduce((a, b) => a + b, 0) / durations.length / 60000)} min` : "—"} hint="First order → bill" icon="clock" tone="violet" />
+        <Kpi label="Avg spend / visit" value={rupee(known ? Math.round(knownRevenue / known) : 0)} hint="Bills with a mobile number" icon="rupee" tone="emerald" />
+        <Kpi label="New customers" value={newCustomers} hint="First ever bill in this period" icon="star" tone="violet" />
       </div>
       <Card title="Top customers">
         {!rows.length ? (

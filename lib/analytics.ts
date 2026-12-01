@@ -65,10 +65,24 @@ export function itemStats(bills: Bill[]): ItemStat[] {
 export function summary(bills: Bill[]) {
   let revenue = 0, tabRev = 0, counterRev = 0, tabN = 0, counterN = 0, items = 0, discount = 0, discounted = 0;
   let gst = 0, gstN = 0, gstRev = 0, taxable = 0, nonGstRev = 0;
+  let dineN = 0, dineRev = 0, takeN = 0, takeRev = 0, packaging = 0, extra = 0, couponDisc = 0, manualDisc = 0, loyaltyDisc = 0;
   for (const b of bills) {
     revenue += b.total;
     items += b.itemCount;
     discount += b.discount;
+    // the discount on a bill is exactly coupon + manual + loyalty (reward + points), so these three add back to `discount`
+    couponDisc += b.couponDiscount;
+    manualDisc += b.manualDiscount;
+    loyaltyDisc += b.rewardDiscount + b.pointsDiscount;
+    packaging += b.packaging ?? 0;
+    extra += b.extra;
+    if (b.orderType === "takeaway") {
+      takeN++;
+      takeRev += b.total;
+    } else {
+      dineN++;
+      dineRev += b.total;
+    }
     if (b.discount > 0) discounted++;
     if (b.isGst) {
       gstN++;
@@ -105,6 +119,16 @@ export function summary(bills: Bill[]) {
     nonGstRev,
     aov: bills.length ? revenue / bills.length : 0,
     top: byQty[0]?.name ?? "—",
+    topQty: byQty[0]?.qty ?? 0,
+    dineN,
+    dineRev,
+    takeN,
+    takeRev,
+    packaging,
+    extra,
+    couponDisc,
+    manualDisc,
+    loyaltyDisc,
   };
 }
 
@@ -211,6 +235,9 @@ export function expenseStats(list: Expense[], r: Range, category = "all", q = ""
 
 export type CustomerStat = { key: string; name: string; phone: string; visits: number; spent: number; last: number };
 
+/** A typed customer name — not blank and not the "Walk-in customer" placeholder. */
+export const realName = (n: string) => !!n.trim() && n.trim() !== "Walk-in customer";
+
 export function customerStats(bills: Bill[]): CustomerStat[] {
   const m = new Map<string, CustomerStat>();
   for (const b of bills) {
@@ -218,10 +245,9 @@ export function customerStats(bills: Bill[]): CustomerStat[] {
     const cur = m.get(b.customerPhone) ?? { key: b.customerPhone, name: "", phone: b.customerPhone, visits: 0, spent: 0, last: 0 };
     cur.visits++;
     cur.spent += b.total;
-    if (b.createdAt >= cur.last) {
-      cur.last = b.createdAt;
-      cur.name = b.customerName || cur.name;
-    }
+    if (b.createdAt >= cur.last) cur.last = b.createdAt;
+    // the latest real name wins; "Walk-in customer" is only the placeholder for a bill with no name typed
+    if (realName(b.customerName) && (b.createdAt >= cur.last || !cur.name)) cur.name = b.customerName.trim();
     m.set(b.customerPhone, cur);
   }
   return [...m.values()].sort((a, b) => b.spent - a.spent);
