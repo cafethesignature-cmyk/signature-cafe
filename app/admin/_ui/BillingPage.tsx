@@ -16,6 +16,8 @@ import { WelcomeStep, type Joined } from "./loyalty/notify";
 import { GiftPanel, MemberStrip, RedeemBox, SavedLoyalty, earnPreview, giftEntitlements, loyaltyCalc, selectedGift, useBillOffers, useLoyaltyLookup } from "./loyalty/billing";
 
 /* held: the hold this line was ordered after (0/missing = before any hold). skip: unticked — left out of this bill and kept for the next one. */
+/** What an earlier part of this customer's order already billed, so the same items are not billed again. */
+type BilledPart = { part: number; invoiceNo: string; items: { productId: string | null; name: string; qty: number }[] };
 type Line = { key: number; productId: string | null; name: string; price: string; qty: number; held?: number; skip?: boolean };
 
 const box = "rounded-[18px] border border-slate-100 bg-white p-4 shadow-[0_2px_12px_-4px_rgba(15,23,42,.1)] sm:p-5";
@@ -38,7 +40,7 @@ const sigOf = (f: FloorTab) => f.orders.map((o) => o.id + o.status).join("|");
     everything as it was — it is only cleared when the bill is saved (or the cashier clears it). */
 type Draft = {
   mode: "tab" | "counter"; sel: string | null; lines: Line[]; name: string; phone: string; sig: string; coupon: string; mType: DiscountType; mVal: string; extra: string; orderType: OrderType; pack: string | null; billKey: string;
-  holds: number; part: number; heldId: string | null;
+  holds: number; part: number; heldId: string | null; billedBefore: BilledPart[];
   isGst: boolean; gstPct: string; pay: PayMethod; received: string; splitCash: string; splitCard: string; splitUpi: string; upiVia: UpiChannel | ""; linkSent: boolean; lSel: string; lPts: string; addedGifts: string[];
 };
 let DRAFT: Draft | null = null;
@@ -54,7 +56,7 @@ const seqPast = (keys: number[]) => {
 };
 const filled = (l: Line) => !!l.name.trim() || Number(l.price) > 0;
 /** What a held bill keeps: the order and the customer. Payment is chosen again when it is resumed. */
-type HeldDraft = { lines: Line[]; name: string; phone: string; orderType: OrderType; pack: string | null; coupon: string; mType: DiscountType; mVal: string; extra: string; isGst: boolean; part: number };
+type HeldDraft = { lines: Line[]; name: string; phone: string; orderType: OrderType; pack: string | null; coupon: string; mType: DiscountType; mVal: string; extra: string; isGst: boolean; part: number; billedBefore: BilledPart[] };
 const linesOf = (f: FloorTab): Line[] => {
   const items = mergeItems(f.orders.filter((o) => o.status !== "cancelled").flatMap((o) => o.items));
   return items.length ? items.map((i) => ({ key: ++seq, productId: i.productId, name: i.name, price: String(i.price), qty: i.qty })) : [blank()];
@@ -105,6 +107,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
   const [joined, setJoined] = useState<Joined | null>(null); // a customer just added to loyalty: the welcome-message step
   const [holds, setHolds] = useState(d?.holds ?? 0); // times this bill has been put on hold
   const [part, setPart] = useState(d?.part ?? 0); // parts of this customer's order already billed with the tick boxes
+  const [billedBefore, setBilledBefore] = useState<BilledPart[]>(d?.billedBefore ?? []);
   const [heldId, setHeldId] = useState<string | null>(d?.heldId ?? null); // the held record this bill was resumed from
   const [addedGifts, setAddedGifts] = useState<string[]>(d?.addedGifts ?? []); // free gifts (by what entitles them) staff added to this bill
   const [busy, setBusy] = useState(false);
@@ -121,8 +124,8 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
 
   // remember the bill as it is typed, so leaving this page and coming back doesn't lose it
   useEffect(() => {
-    DRAFT = { billKey: billKey.current, mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, holds, part, heldId, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts };
-  }, [mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, holds, part, heldId, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts]);
+    DRAFT = { billKey: billKey.current, mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, holds, part, heldId, billedBefore, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts };
+  }, [mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, holds, part, heldId, billedBefore, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts]);
 
   /* a customer whose birthday is already saved shows it, so staff only fill it in when it is new */
   const savedDob = useMemo(() => s.birthdays.find((b) => b.phone === phone)?.dob ?? "", [s.birthdays, phone]);
@@ -247,6 +250,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     setAddedGifts([]);
     setHolds(0);
     setPart(0);
+    setBilledBefore([]);
     setHeldId(null);
     if (!keepMode) setMode("counter");
   };
@@ -287,6 +291,21 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     .map((l) => ({ productId: l.productId, name: l.name.trim(), price: Math.max(0, Number(l.price) || 0), qty: l.qty, ...(l.held ? { held: l.held } : {}) }));
   const filledLines = lines.filter(filled);
   const leftOver = mode === "counter" ? filledLines.filter((l) => l.skip) : []; // unticked: billed later
+  /* The same item on more than one line (ordered again after a hold, or added twice by mistake): each such line is
+     marked "2× on bill" so it is never billed twice without staff noticing. Keyed by menu item, else by name. */
+  const itemKey = (x: { productId: string | null; name: string }) => x.productId ?? `n:${x.name.trim().toLowerCase()}`;
+  const repeats = new Map<string, { lines: number; qty: number; name: string }>();
+  for (const l of filledLines) {
+    if (l.skip && mode === "counter") continue; // only what is being billed now
+    const k = itemKey(l);
+    const r = repeats.get(k) ?? { lines: 0, qty: 0, name: l.name.trim() };
+    repeats.set(k, { ...r, lines: r.lines + 1, qty: r.qty + l.qty });
+  }
+  const twiceOf = (x: { productId: string | null; name: string; free?: boolean }) => (x.free ? null : (repeats.get(itemKey(x))?.lines ?? 0) > 1 ? repeats.get(itemKey(x))! : null);
+  /* Items an earlier part of this order already billed: a line for the same item is marked so it is not billed again. */
+  const billedEarlier = (x: { productId: string | null; name: string; free?: boolean }) => (x.free ? null : billedBefore.flatMap((p) => p.items.filter((i) => itemKey(i) === itemKey(x)).map((i) => ({ part: p.part, invoiceNo: p.invoiceNo, qty: i.qty, name: i.name }))));
+  const alreadyBilled = [...new Map(paidItems.flatMap((i) => { const h = billedEarlier(i); return h && h.length ? [[itemKey(i), { name: i.name, hits: h }] as const] : []; })).values()];
+  const repeated = [...repeats.values()].filter((r) => r.lines > 1);
   const ticking = mode === "counter" && filledLines.length > 1; // tick boxes: counter bills with more than one item (a tab is always billed whole)
   const cp = s.coupons.find((c) => c.code === coupon) ?? null;
   const paidQty = paidItems.reduce((n, i) => n + i.qty, 0);
@@ -412,17 +431,18 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     if (leftOver.length) {
       /* Billed only the ticked items: the rest stay on screen for this customer's next bill. */
       const rest = leftOver.map((l) => ({ ...l, skip: false }));
-      const keep = { name, phone, holds, heldId, part: part + 1, orderType };
+      const keep = { name, phone, holds, heldId, part: part + 1, orderType, billed: [...billedBefore, { part: part + 1, invoiceNo: b.invoiceNo, items: items.filter((i) => !i.free).map((i) => ({ productId: i.productId, name: i.name, qty: i.qty })) }] };
       reset();
       setLines(rest);
       setName(keep.name);
       setPhone(keep.phone);
       setHolds(keep.holds);
       setPart(keep.part);
+      setBilledBefore(keep.billed);
       setOrderType(keep.orderType);
       if (keep.heldId) {
         setHeldId(keep.heldId);
-        const draft: HeldDraft = { lines: rest, name: keep.name, phone: keep.phone, orderType: keep.orderType, pack: null, coupon: "", mType: "amount", mVal: "", extra: "", isGst: s.settings.gstDefault, part: keep.part };
+        const draft: HeldDraft = { lines: rest, name: keep.name, phone: keep.phone, orderType: keep.orderType, pack: null, coupon: "", mType: "amount", mVal: "", extra: "", isGst: s.settings.gstDefault, part: keep.part, billedBefore: keep.billed };
         await act("held.save", { id: keep.heldId, customerName: keep.name, customerPhone: keep.phone, total: rest.reduce((a, l) => a + (Number(l.price) || 0) * l.qty, 0), itemCount: rest.reduce((a, l) => a + l.qty, 0), holds: Math.max(1, keep.holds), draft });
       }
       toast({ kind: "info", title: `Part ${keep.part} billed — ${rest.length} item${rest.length === 1 ? "" : "s"} left for the next bill.` });
@@ -437,7 +457,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
      the next customer. Resuming brings it back; anything added after that is marked as ordered after the hold. */
   const holdNow = async (): Promise<boolean> => {
     if (!filledLines.length || busy) return false;
-    const draft: HeldDraft = { lines: filledLines, name, phone, orderType, pack, coupon, mType, mVal, extra, isGst, part };
+    const draft: HeldDraft = { lines: filledLines, name, phone, orderType, pack, coupon, mType, mVal, extra, isGst, part, billedBefore };
     // unticked items are still part of what is held, so the shown total counts them too
     const total = leftOver.length ? round2(filledLines.reduce((a, l) => a + (Number(l.price) || 0) * l.qty, 0)) : calc.total;
     setBusy(true); // a double tap must not park the same bill twice
@@ -470,6 +490,7 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
     setExtra(dr.extra ?? "");
     setIsGst(dr.isGst ?? s.settings.gstDefault);
     setPart(dr.part ?? 0);
+    setBilledBefore(Array.isArray(dr.billedBefore) ? dr.billedBefore : []);
     setHolds(h.holds);
     setHeldId(h.id);
   };
@@ -523,6 +544,49 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
         )}
       </div>
 
+      {mode === "counter" && s.held.length > 0 && (
+        <section className={cx(box, "mb-5 border-amber-200 bg-amber-50/30")}>
+          <h2 className="mb-3 flex items-center gap-2.5 text-[16px] font-bold text-slate-900">
+            <Icon name="clock" size={18} className="text-amber-600" /> Held bills
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-extrabold text-amber-800">{s.held.length}</span>
+          </h2>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {s.held.map((h) => {
+              const open = h.id === heldId;
+              return (
+                <div key={h.id} className={cx("rounded-2xl border bg-white p-3", open ? "border-amber-400 ring-4 ring-amber-100" : "border-slate-200")}>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="min-w-0">
+                      <b className="block truncate text-[15px] font-extrabold text-slate-900">{h.customerName || h.customerPhone || "Walk-in"}</b>
+                      <span className="adm-num block truncate text-[11.5px] text-slate-500">
+                        {h.customerName && h.customerPhone ? `${h.customerPhone} · ` : ""}
+                        {h.itemCount} item{h.itemCount === 1 ? "" : "s"} · {ago(h.updatedAt, now)}
+                      </span>
+                    </span>
+                    <span className="adm-num shrink-0 text-[15px] font-bold text-red-600">{rupee(h.total)}</span>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between gap-2">
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-amber-800">
+                      {open ? "On screen" : `Held ${h.holds}×`}
+                    </span>
+                    <span className="flex gap-1.5">
+                      <button type="button" onClick={() => dropHeld(h)} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-red-600" aria-label="Delete held bill" title="Delete held bill">
+                        <Icon name="trash" size={14} />
+                      </button>
+                      {!open && (
+                        <Btn size="sm" kind="dark" onClick={() => resume(h)}>
+                          Resume
+                        </Btn>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_440px]">
         {/* ================= left ================= */}
         <div className="min-w-0 space-y-4">
@@ -575,49 +639,6 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
                   </Btn>
                 </div>
               )}
-            </section>
-          )}
-
-          {mode === "counter" && s.held.length > 0 && (
-            <section className={box}>
-              <h2 className="mb-3 flex items-center gap-2.5 text-[16px] font-bold text-slate-900">
-                <Icon name="clock" size={18} className="text-amber-600" /> Held bills
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-extrabold text-amber-800">{s.held.length}</span>
-              </h2>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 2xl:grid-cols-3">
-                {s.held.map((h) => {
-                  const open = h.id === heldId;
-                  return (
-                    <div key={h.id} className={cx("rounded-2xl border p-3", open ? "border-amber-400 bg-amber-50/60 ring-4 ring-amber-100" : "border-slate-200")}>
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="min-w-0">
-                          <b className="block truncate text-[15px] font-extrabold text-slate-900">{h.customerName || h.customerPhone || "Walk-in"}</b>
-                          <span className="adm-num block truncate text-[11.5px] text-slate-500">
-                            {h.customerName && h.customerPhone ? `${h.customerPhone} · ` : ""}
-                            {h.itemCount} item{h.itemCount === 1 ? "" : "s"} · {ago(h.updatedAt, now)}
-                          </span>
-                        </span>
-                        <span className="adm-num shrink-0 text-[15px] font-bold text-red-600">{rupee(h.total)}</span>
-                      </div>
-                      <div className="mt-2.5 flex items-center justify-between gap-2">
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-amber-800">
-                          {open ? "On screen" : `Held ${h.holds}×`}
-                        </span>
-                        <span className="flex gap-1.5">
-                          <button type="button" onClick={() => dropHeld(h)} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-red-600" aria-label="Delete held bill" title="Delete held bill">
-                            <Icon name="trash" size={14} />
-                          </button>
-                          {!open && (
-                            <Btn size="sm" kind="dark" onClick={() => resume(h)}>
-                              Resume
-                            </Btn>
-                          )}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </section>
           )}
 
@@ -682,6 +703,16 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
                 </Btn>
               </div>
             </div>
+            {billedBefore.length > 0 && (
+              <div className="mb-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-[12.5px] text-slate-600">
+                <b className="block text-[11px] uppercase tracking-[0.12em] text-slate-500">Already billed for this customer</b>
+                {billedBefore.map((p) => (
+                  <p key={p.invoiceNo} className="mt-1">
+                    <b className="text-slate-800">Part {p.part}</b> · {p.invoiceNo}: {p.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
+                  </p>
+                ))}
+              </div>
+            )}
             {(ticking || holds > 0) && (
               <p className="mb-2.5 text-[12px] text-slate-500">
                 {holds > 0 && <>This bill has been held {holds}× — items ordered since are marked <b className="text-amber-700">after hold</b>. </>}
@@ -702,6 +733,8 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
                       title={l.skip ? "Left for a later bill — tick to bill it now" : "Billed now — untick to bill it later"}
                     />
                   )}
+                  {!l.skip && (billedEarlier(l)?.length ?? 0) > 0 && <span className="order-first w-full sm:order-none sm:w-auto"><span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-rose-800" title="An earlier part of this order already billed this item">{"Already billed · Part " + billedEarlier(l)![0].part}</span></span>}
+                  {!l.skip && twiceOf(l) && <span className="order-first w-full sm:order-none sm:w-auto"><span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-violet-800" title="This item is on the bill more than once — check it isn't billed twice by mistake">{twiceOf(l)!.lines}× on bill</span></span>}
                   {!!l.held && <span className="order-first w-full sm:order-none sm:w-auto"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-amber-800" title="Ordered while the bill was on hold">+ after hold{l.held > 1 ? ` ${l.held}` : ""}</span></span>}
                   <input
                     className="h-10 min-w-[180px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-[14px] outline-none transition placeholder:text-slate-400 sm:min-w-0 focus:border-slate-400 focus:ring-4 focus:ring-slate-100"
@@ -813,6 +846,8 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
                   <li key={k} className="flex items-start justify-between gap-3">
                     <span className="min-w-0 flex-1 truncate text-slate-700">
                       <b>{i.qty}×</b> {i.name || <em className="text-slate-400">unnamed</em>}
+                      {(billedEarlier(i)?.length ?? 0) > 0 && <span className="ml-1.5 align-middle"><span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-rose-800" title="An earlier part of this order already billed this item">Already billed</span></span>}
+                      {twiceOf(i) && <span className="ml-1.5 align-middle"><span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-violet-800" title="This item is on the bill more than once — check it isn't billed twice by mistake">{twiceOf(i)!.lines}× on bill</span></span>}
                       {!!i.held && <span className="ml-1.5 align-middle"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-amber-800" title="Ordered while the bill was on hold">+ after hold</span></span>}
                     </span>
                     <span className="shrink-0 text-right leading-tight">
@@ -1091,6 +1126,16 @@ export default function BillingPage({ sessionId }: { sessionId?: string }) {
               )}
             </div>
 
+            {alreadyBilled.length > 0 && (
+              <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-900">
+                <b>Already billed in an earlier part:</b> {alreadyBilled.map((a) => `${a.name} (${a.hits.map((h) => `${h.qty}× in Part ${h.part}`).join(", ")})`).join(", ")}. Remove or untick them unless the customer really ordered them again.
+              </p>
+            )}
+            {repeated.length > 0 && (
+              <p className="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-[12.5px] text-violet-900">
+                <b>On this bill more than once:</b> {repeated.map((r) => `${r.name} (${r.lines} lines, ${r.qty} pcs)`).join(", ")}. Check it isn&apos;t billed twice by mistake.
+              </p>
+            )}
             {problems.length > 0 && (items.length > 0 || mode === "tab") && <p className="rounded-xl bg-slate-50 px-3 py-2 text-[12.5px] text-slate-600">{problems[0]}</p>}
 
             <div className="space-y-2">

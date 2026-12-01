@@ -280,7 +280,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     "/admin/kitchen": kitchenPending ? (
       <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">{kitchenPending}</span>
     ) : null,
-    "/admin/billing": billReq ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-amber-950">{billReq}</span> : null,
+    "/admin/billing":
+      billReq || s.held.length ? (
+        <span className="flex items-center gap-1">
+          {s.held.length > 0 && <span title={`${s.held.length} bill${s.held.length === 1 ? "" : "s"} on hold`} className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-400">{s.held.length} held</span>}
+          {billReq > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-amber-950">{billReq}</span>}
+        </span>
+      ) : null,
     "/admin/inventory": low ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-700">{low}</span> : null,
   };
 
