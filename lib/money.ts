@@ -182,10 +182,11 @@ export function numberToWords(num: number): string {
   return `${words || "Zero"} Rupees${paise ? ` and ${chunk(paise)} Paise` : ""} Only`;
 }
 
-/** "Held 2× · Part 1" for a bill that was put on hold in Billing or billed in parts; "" otherwise. */
-export const holdNote = (b: Pick<Bill, "holds" | "part">) => [b.holds ? `Held ${b.holds}×` : "", b.part ? `Part ${b.part}` : ""].filter(Boolean).join(" · ");
-/** Marks an item ordered while its bill was on hold. */
-export const afterHold = (i: Pick<OrderItem, "held">) => (i.held ? ` (after hold${i.held > 1 ? ` ${i.held}` : ""})` : "");
+/* Holding a bill is internal: a held bill is billed like any other, and nothing about the hold shows on the bill,
+   receipt, invoice or WhatsApp message. These stay as empty notes so every place that prints them stays blank,
+   including bills saved earlier that carry hold data. */
+export const holdNote = (_b: Pick<Bill, "holds" | "part">) => "";
+export const afterHold = (_i: Pick<OrderItem, "held">) => "";
 
 /** The parts billed before this one, from any list of bills (parts share an order group), oldest first. */
 export const earlierParts = (b: Pick<Bill, "id" | "orderGroup" | "part">, all: Bill[]) =>

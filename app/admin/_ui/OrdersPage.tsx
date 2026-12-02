@@ -49,7 +49,7 @@ const TAG = "rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold up
 
 export default function OrdersPage() {
   const { s, act, confirm, role } = useAdmin();
-  const [type, setType] = useState<"all" | "tab" | "counter">("all");
+  const [type, setType] = useState<"all" | "dine_in" | "takeaway">("all");
   const [date, setDate] = useState<DateF>("any");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -158,8 +158,8 @@ export default function OrdersPage() {
     }
   };
   const exportRows = (list: Bill[]): (string | number)[][] => [
-    ["Invoice", "Type", "Customer", "Mobile", "Items", "Subtotal", "Coupon", "Coupon discount", "Manual discount", "Extra", "Order type", "Packaging", "Bill type", "GST %", "Taxable amount", "CGST", "SGST", "GST amount", "Total", "Payment", "UPI came through", "Cash", "UPI", "Card", "Status", "Date", "Time", "Reward", "Reward discount", "Points redeemed", "Points discount", "Points earned"],
-    ...list.map((b) => [b.invoiceNo, b.source, b.customerName, b.customerPhone, b.itemCount, b.subtotal, b.couponCode ?? "", b.couponDiscount, b.manualDiscount, b.extra, ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in", b.packaging, b.isGst ? "GST" : "Non-GST", b.gstPercent, b.taxableAmount, gstSplit(b.gstPercent, b.gstAmount).cgst, gstSplit(b.gstPercent, b.gstAmount).sgst, b.gstAmount, b.total, b.payment, UPI_CHANNELS.find((c) => c.key === b.upiChannel)?.label ?? "", b.cashAmount, b.upiAmount, b.cardAmount, b.status, fmtDate(b.createdAt), fmtTime(b.createdAt), b.rewardName ?? "", b.rewardDiscount, b.pointsRedeemed, b.pointsDiscount, b.pointsEarned]),
+    ["Invoice", "Customer", "Mobile", "Items", "Subtotal", "Coupon", "Coupon discount", "Manual discount", "Extra", "Order type", "Packaging", "Bill type", "GST %", "Taxable amount", "CGST", "SGST", "GST amount", "Total", "Payment", "UPI came through", "Cash", "UPI", "Card", "Status", "Date", "Time", "Reward", "Reward discount", "Points redeemed", "Points discount", "Points earned"],
+    ...list.map((b) => [b.invoiceNo, b.customerName, b.customerPhone, b.itemCount, b.subtotal, b.couponCode ?? "", b.couponDiscount, b.manualDiscount, b.extra, ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in", b.packaging, b.isGst ? "GST" : "Non-GST", b.gstPercent, b.taxableAmount, gstSplit(b.gstPercent, b.gstAmount).cgst, gstSplit(b.gstPercent, b.gstAmount).sgst, b.gstAmount, b.total, b.payment, UPI_CHANNELS.find((c) => c.key === b.upiChannel)?.label ?? "", b.cashAmount, b.upiAmount, b.cardAmount, b.status, fmtDate(b.createdAt), fmtTime(b.createdAt), b.rewardName ?? "", b.rewardDiscount, b.pointsRedeemed, b.pointsDiscount, b.pointsEarned]),
   ];
 
   /* the same five buttons on every bill, in the table and on the phone cards */
@@ -238,8 +238,8 @@ export default function OrdersPage() {
             {(
               [
                 ["all", "All Bills"],
-                ["tab", "Customer tab"],
-                ["counter", "Counter"],
+                ["dine_in", "Dine-in"],
+                ["takeaway", "Takeaway"],
               ] as const
             ).map(([v, t]) => (
               <Chip key={v} on={type === v} onClick={() => setType(v)}>
@@ -328,8 +328,7 @@ export default function OrdersPage() {
               </div>
             </div>
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              {b.source === "tab" ? <Badge tone="orange">Customer tab</Badge> : <Badge tone="sky">Counter</Badge>}
-              {b.orderType === "takeaway" && <Badge tone="amber">Takeaway</Badge>}
+              {b.orderType === "takeaway" ? <Badge tone="amber">Takeaway</Badge> : <Badge tone="sky">Dine-in</Badge>}
               {b.status === "completed" ? <Badge tone="green">Completed</Badge> : <Badge tone="slate">Void</Badge>}
               <span className="text-[12px] text-slate-600">{many ? methods(parts) : payLabel(b)}</span>
             </div>
@@ -394,7 +393,7 @@ export default function OrdersPage() {
                     <td className={cx(td, "font-semibold text-slate-800")}>{b.customerName || "—"}</td>
                     <td className={cx(td, "adm-num text-slate-600")}>{b.customerPhone || <span className="text-slate-400">—</span>}</td>
                     <td className={td}>
-                      <span className="inline-flex flex-wrap gap-1">{b.source === "tab" ? <Badge tone="orange">Customer tab</Badge> : <Badge tone="sky">Counter</Badge>}{b.orderType === "takeaway" && <Badge tone="amber">Takeaway</Badge>}</span>
+                      <span className="inline-flex flex-wrap gap-1">{b.orderType === "takeaway" ? <Badge tone="amber">Takeaway</Badge> : <Badge tone="sky">Dine-in</Badge>}</span>
                     </td>
                     <td className={cx(td, "font-bold text-slate-900")}>{rupee(many ? sumOf(parts) : b.total)}</td>
                     <td className={cx(td, "text-slate-600")}>{many ? methods(parts) : payLabel(b)}</td>
@@ -513,7 +512,7 @@ export default function OrdersPage() {
                 <span className="block text-slate-500">{bill.customerPhone || "no phone"}</span>
               </p>
               <p className="text-right">
-                <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{bill.source === "tab" ? "Customer tab" : "Counter"} · {ORDER_TYPE_LABEL[bill.orderType] ?? "Dine-in"}{holdNote(bill) ? ` · ${holdNote(bill)}` : ""}</span>
+                <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{ORDER_TYPE_LABEL[bill.orderType] ?? "Dine-in"}{holdNote(bill) ? ` · ${holdNote(bill)}` : ""}</span>
                 <b>{fmtDateTime(bill.createdAt)}</b>
                 <span className="block">{bill.status === "completed" ? <Badge tone="green">Completed</Badge> : <Badge tone="slate">Void</Badge>}</span>
               </p>

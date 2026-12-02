@@ -14,7 +14,7 @@ export function billText(b: Bill, shop: string, publicUrl = "", earlier: Bill[] 
     "",
     `🧾 Invoice: ${b.invoiceNo}`,
     `📅 ${fmtDateTime(b.createdAt)}`,
-    `${b.source === "tab" ? "Order from phone" : "Counter bill"} · ${ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}${holdNote(b) ? ` · ${holdNote(b)}` : ""}`,
+    `${ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}`,
     "------------------------------",
     ...(earlier.length
       ? [
@@ -155,10 +155,6 @@ function Sheet({ b, shop, logo, details, size, earlier = [] }: { b: Bill; shop: 
               </dd>
             </div>
             <div>
-              <dt>Channel:</dt>
-              <dd>{b.source === "tab" ? "ORDER FROM PHONE" : "COUNTER"}</dd>
-            </div>
-            <div>
               <dt>Order:</dt>
               <dd>{(ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in").toUpperCase()}</dd>
             </div>
@@ -175,7 +171,7 @@ function Sheet({ b, shop, logo, details, size, earlier = [] }: { b: Bill; shop: 
       <section className="inv__to">
         <span>Billed to</span>
         <b>{b.customerName.trim() || "Walk-in customer"}</b>
-        {b.customerPhone ? <p className="inv__mono">+91 {b.customerPhone}</p> : <p className="inv__it">Walk-in Counter Sale</p>}
+        {b.customerPhone ? <p className="inv__mono">+91 {b.customerPhone}</p> : <p className="inv__it">Walk-in customer</p>}
       </section>
 
       {earlier.length > 0 && (
@@ -378,7 +374,7 @@ function Thermal({ b, shop, logo, lines, roll, earlier = [] }: { b: Bill; shop: 
       <div className="row">
         <span>{fmtDateTime(b.createdAt)}</span>
       </div>
-      <div>{b.source === "tab" ? "Customer tab" : "Counter bill"} · {ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}</div>
+      <div>{ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}</div>
       {holdNote(b) && <div>{holdNote(b)}</div>}
       {b.customerName && <div>{b.customerName}{b.customerPhone ? ` · ${b.customerPhone}` : ""}</div>}
       <hr />

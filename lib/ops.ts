@@ -528,7 +528,7 @@ export async function stockLedger(p: URLSearchParams): Promise<StockLedger> {
 
 /** One page of bills for Order Management, newest first. The payment-method boxes are totals over EVERY bill the
     filters match (not just this page), so a shop with thousands of bills loads 100 at a time and the numbers stay right.
-    Filters: type (all | tab | counter), pay (all | cash | upi | card | split), from/to (ms), q. Paging: offset + size
+    Filters: type (all | dine_in | takeaway), pay (all | cash | upi | card | split), from/to (ms), q. Paging: offset + size
     (?export=1 lifts the cap, for the Excel download). */
 export async function ordersPage(p: URLSearchParams): Promise<OrdersPageData> {
   const type = p.get("type") ?? "all";
@@ -542,7 +542,7 @@ export async function ordersPage(p: URLSearchParams): Promise<OrdersPageData> {
 
   // every filter except the payment method — the boxes are totals of this
   const base = and(
-    type === "tab" || type === "counter" ? eq(bills.source, type) : undefined,
+    type === "dine_in" || type === "takeaway" ? eq(bills.orderType, type) : undefined,
     from ? gte(bills.createdAt, from) : undefined,
     to ? lte(bills.createdAt, to) : undefined,
     q ? or(ilike(bills.invoiceNo, like), ilike(bills.customerName, like), ilike(bills.customerPhone, like), sql`coalesce(${bills.couponCode}, '') ilike ${like}`, sql`${bills.items}::text ilike ${like}`) : undefined,

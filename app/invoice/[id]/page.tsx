@@ -100,8 +100,8 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                 </span>
               </div>
               <div>
-                <span className="text-zinc-800">Channel: </span>
-                <span className="text-zinc-800 uppercase">{b.source === "tab" ? "Order from phone" : "Counter"} · {ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}</span>
+                <span className="text-zinc-800">Order: </span>
+                <span className="text-zinc-800 uppercase">{ORDER_TYPE_LABEL[b.orderType] ?? "Dine-in"}</span>
               </div>
               {holdNote(b) && (
                 <div>
@@ -120,7 +120,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           {b.customerPhone ? (
             <div className="mt-0.5 font-mono text-xs text-zinc-800">+91 {b.customerPhone}</div>
           ) : (
-            <div className="mt-0.5 text-xs text-zinc-800 italic">Walk-in Counter Sale</div>
+            <div className="mt-0.5 text-xs text-zinc-800 italic">Walk-in customer</div>
           )}
         </div>
 

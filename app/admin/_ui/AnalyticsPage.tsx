@@ -479,16 +479,16 @@ export default function AnalyticsPage() {
             − <b className="text-slate-800">Expenses {rupee(expensesTotal)}</b> = <b className={net >= 0 ? "text-emerald-600" : "text-red-600"}>{rupee(net)}</b>
           </p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Kpi label="Completed bills" value={sum.count} hint="Void bills not counted" icon="billing" tone="amber" />
-            <Kpi label="Avg bill value" value={rupee(Math.round(sum.aov))} hint="Revenue ÷ completed bills" icon="zap" tone="orange" />
-            <Kpi label="Items sold" value={sum.items} hint="Paid items (free gifts not counted)" icon="box" tone="violet" />
-            <Kpi label="GST collected" value={rupee(sum.gst)} hint={`${sum.gstN} GST invoice${sum.gstN === 1 ? "" : "s"} of ${sum.count}`} icon="percent" tone="amber" />
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Kpi label="Dine-in" value={rupee(sum.dineRev)} hint={`${sum.dineN} bill${sum.dineN === 1 ? "" : "s"}`} icon="utensils" tone="sky" />
             <Kpi label="Takeaway" value={rupee(sum.takeRev)} hint={`${sum.takeN} bill${sum.takeN === 1 ? "" : "s"}`} icon="bag" tone="amber" />
             <Kpi label="Packaging collected" value={rupee(sum.packaging)} hint="Takeaway packaging charges" icon="box" tone="emerald" />
             <Kpi label="Most sold item" value={sum.top} hint={sum.topQty ? `${sum.topQty} sold` : "No sales yet"} icon="star" tone="amber" small />
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Kpi label="Completed bills" value={sum.count} hint="Void bills not counted" icon="billing" tone="amber" />
+            <Kpi label="Avg bill value" value={rupee(Math.round(sum.aov))} hint="Revenue ÷ completed bills" icon="zap" tone="orange" />
+            <Kpi label="Items sold" value={sum.items} hint="Paid items (free gifts not counted)" icon="box" tone="violet" />
+            <Kpi label="GST collected" value={rupee(sum.gst)} hint={`${sum.gstN} GST invoice${sum.gstN === 1 ? "" : "s"} of ${sum.count}`} icon="percent" tone="amber" />
           </div>
 
           {/* Two balanced columns: the browser flows the cards down the first column and
