@@ -42,6 +42,8 @@ const BATCH = 100;
 
 /** One line of the list: a bill, or all the parts of one held order shown together (head = the latest part). */
 type Row = { b: Bill; parts: Bill[] };
+/** Admin-only: how many times a bill was put on hold. Never printed on bills or receipts. */
+const heldTag = (b: Pick<Bill, "holds">) => (b.holds ? `Held ${b.holds}×` : "");
 const groupTag = (parts: Bill[]) => [parts[0].holds ? `Held ${Math.max(...parts.map((p) => p.holds))}×` : "", `${parts.length} parts`].filter(Boolean).join(" · ");
 const sumOf = (parts: Bill[]) => round2(parts.filter((p) => p.status === "completed").reduce((a, p) => a + p.total, 0));
 const methods = (parts: Bill[]) => [...new Set(parts.map((p) => payLabel(p)))].join(" + ");
@@ -126,18 +128,8 @@ export default function OrdersPage() {
   };
 
   const slice = data?.rows ?? [];
-  const rows: Row[] = [];
-  const seenGroups = new Set<string>();
-  for (const b of slice) {
-    if (!b.orderGroup) {
-      rows.push({ b, parts: [b] });
-      continue;
-    }
-    if (seenGroups.has(b.orderGroup)) continue;
-    seenGroups.add(b.orderGroup);
-    const parts = s.bills.filter((x) => x.orderGroup === b.orderGroup).sort((p, q) => p.part - q.part);
-    rows.push(parts.length > 1 ? { b: parts[parts.length - 1], parts } : { b, parts: [b] });
-  }
+  /* every bill is its own row — bills saved earlier in parts are no longer folded together */
+  const rows: Row[] = slice.map((b) => ({ b, parts: [b] }));
   const count = data?.total ?? 0;
   const left = count - slice.length;
   const loading = !data || data.key !== key;
@@ -318,7 +310,7 @@ export default function OrdersPage() {
                 <button type="button" onClick={() => setBill(b)} className="block max-w-full truncate text-left text-[14px] font-bold text-red-600">
                   {b.invoiceNo}
                 </button>
-                {many ? <span className={cx(TAG, "mb-0.5 inline-block")} title="One order billed in parts">{groupTag(parts)}</span> : holdNote(b) && <span className={cx(TAG, "mb-0.5 inline-block")} title="Put on hold in Billing, or billed in parts">{holdNote(b)}</span>}
+                {many ? <span className={cx(TAG, "mb-0.5 inline-block")} title="One order billed in parts">{groupTag(parts)}</span> : heldTag(b) && <span className={cx(TAG, "mb-0.5 inline-block")} title="Times this bill was put on hold">{heldTag(b)}</span>}
                 <span className="mt-0.5 block truncate text-[13px] font-semibold text-slate-800">{b.customerName || "—"}</span>
                 {b.customerPhone && <span className="block text-[12px] text-slate-500">{b.customerPhone}</span>}
               </div>
@@ -387,7 +379,7 @@ export default function OrdersPage() {
                           {groupTag(parts)} {isOpen ? "▴" : "▾"}
                         </button>
                       ) : (
-                        holdNote(b) && <span className={cx(TAG, "ml-1.5")} title="Put on hold in Billing, or billed in parts">{holdNote(b)}</span>
+                        heldTag(b) && <span className={cx(TAG, "ml-1.5")} title="Times this bill was put on hold">{heldTag(b)}</span>
                       )}
                     </td>
                     <td className={cx(td, "font-semibold text-slate-800")}>{b.customerName || "—"}</td>
@@ -512,7 +504,7 @@ export default function OrdersPage() {
                 <span className="block text-slate-500">{bill.customerPhone || "no phone"}</span>
               </p>
               <p className="text-right">
-                <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{ORDER_TYPE_LABEL[bill.orderType] ?? "Dine-in"}{holdNote(bill) ? ` · ${holdNote(bill)}` : ""}</span>
+                <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{ORDER_TYPE_LABEL[bill.orderType] ?? "Dine-in"}{heldTag(bill) ? ` · ${heldTag(bill)}` : ""}</span>
                 <b>{fmtDateTime(bill.createdAt)}</b>
                 <span className="block">{bill.status === "completed" ? <Badge tone="green">Completed</Badge> : <Badge tone="slate">Void</Badge>}</span>
               </p>

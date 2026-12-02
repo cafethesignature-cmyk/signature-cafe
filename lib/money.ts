@@ -189,8 +189,7 @@ export const holdNote = (_b: Pick<Bill, "holds" | "part">) => "";
 export const afterHold = (_i: Pick<OrderItem, "held">) => "";
 
 /** The parts billed before this one, from any list of bills (parts share an order group), oldest first. */
-export const earlierParts = (b: Pick<Bill, "id" | "orderGroup" | "part">, all: Bill[]) =>
-  b.orderGroup ? all.filter((x) => x.orderGroup === b.orderGroup && x.id !== b.id && x.status === "completed" && x.part < b.part).sort((p, q) => p.part - q.part) : [];
+export const earlierParts = (_b: Pick<Bill, "id" | "orderGroup" | "part">, _all: Bill[]): Bill[] => []; // bills are no longer billed in parts, so a bill never lists earlier ones
 
 /** What the earlier parts of an order add up to, and the whole order. */
 export const orderTotals = (b: Pick<Bill, "total">, earlier: Pick<Bill, "total">[]) => {

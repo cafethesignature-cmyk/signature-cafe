@@ -38,7 +38,7 @@ const sigOf = (f: FloorTab) => f.orders.map((o) => o.id + o.status).join("|");
     everything as it was — it is only cleared when the bill is saved (or the cashier clears it). */
 type Draft = {
   mode: "tab" | "counter"; sel: string | null; lines: Line[]; name: string; phone: string; sig: string; coupon: string; mType: DiscountType; mVal: string; extra: string; orderType: OrderType; pack: string | null; billKey: string;
-  heldId: string | null;
+  heldId: string | null; holds: number;
   isGst: boolean; gstPct: string; pay: PayMethod; received: string; splitCash: string; splitCard: string; splitUpi: string; upiVia: UpiChannel | ""; linkSent: boolean; lSel: string; lPts: string; addedGifts: string[];
 };
 let DRAFT: Draft | null = null;
@@ -105,6 +105,7 @@ export default function BillingPage({ sessionId, resumeId }: { sessionId?: strin
   const [picking, setPicking] = useState(false); // "Pick from catalog" (multi-add) modal
   const [done, setDone] = useState<Bill | null>(null);
   const [joined, setJoined] = useState<Joined | null>(null); // a customer just added to loyalty: the welcome-message step
+  const [holds, setHolds] = useState(d?.holds ?? 0); // times this bill has been put on hold — kept for the admin's records only, never printed
   const [heldId, setHeldId] = useState<string | null>(d?.heldId ?? null); // the held record this bill was resumed from
   const [addedGifts, setAddedGifts] = useState<string[]>(d?.addedGifts ?? []); // free gifts (by what entitles them) staff added to this bill
   const [busy, setBusy] = useState(false);
@@ -121,8 +122,8 @@ export default function BillingPage({ sessionId, resumeId }: { sessionId?: strin
 
   // remember the bill as it is typed, so leaving this page and coming back doesn't lose it
   useEffect(() => {
-    DRAFT = { billKey: billKey.current, mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, heldId, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts };
-  }, [mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, heldId, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts]);
+    DRAFT = { billKey: billKey.current, mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, heldId, holds, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts };
+  }, [mode, sel, lines, name, phone, sig, coupon, mType, mVal, extra, orderType, pack, heldId, holds, isGst, gstPct, pay, received, splitCash, splitCard, splitUpi, upiVia, linkSent, lSel, lPts, addedGifts]);
 
   /* a customer whose birthday is already saved shows it, so staff only fill it in when it is new */
   const savedDob = useMemo(() => s.birthdays.find((b) => b.phone === phone)?.dob ?? "", [s.birthdays, phone]);
@@ -247,6 +248,7 @@ export default function BillingPage({ sessionId, resumeId }: { sessionId?: strin
     setLPts("");
     setAddedGifts([]);
     setHeldId(null);
+    setHolds(0);
     if (!keepMode) setMode("counter");
   };
 
@@ -403,6 +405,7 @@ export default function BillingPage({ sessionId, resumeId }: { sessionId?: strin
       cardAmount: splitCard,
       ...(upiUsed ? { upiChannel: via } : {}),
       ...loy.payload,
+      holds,
     });
     setBusy(false);
     if (!r.ok) {
@@ -426,7 +429,7 @@ export default function BillingPage({ sessionId, resumeId }: { sessionId?: strin
     if (!filledLines.length || busy) return false;
     const draft: HeldDraft = { lines: filledLines, name, phone, orderType, pack, coupon, mType, mVal, extra, isGst };
     setBusy(true); // a double tap must not park the same bill twice
-    const r = await act<HeldBill>("held.save", { id: heldId, customerName: name, customerPhone: phone, total: calc.total, itemCount: filledLines.reduce((a, l) => a + l.qty, 0), holds: 1, draft });
+    const r = await act<HeldBill>("held.save", { id: heldId, customerName: name, customerPhone: phone, total: calc.total, itemCount: filledLines.reduce((a, l) => a + l.qty, 0), holds: holds + 1, draft });
     setBusy(false);
     if (!r.ok) return false;
     toast({ kind: "ok", title: `On hold: ${name || phone || "Walk-in"}. Resume it from Held bills.` });
@@ -455,6 +458,7 @@ export default function BillingPage({ sessionId, resumeId }: { sessionId?: strin
     setExtra(dr.extra ?? "");
     setIsGst(dr.isGst ?? s.settings.gstDefault);
     setHeldId(h.id);
+    setHolds(h.holds);
   };
   /* Arriving from the Held bills page (?resume=id): open that bill here, then tidy the address. */
   const resumed = useRef(false);
