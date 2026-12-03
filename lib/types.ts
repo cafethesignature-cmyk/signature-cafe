@@ -502,3 +502,44 @@ export type MenuItem = Pick<Product, "id" | "name" | "category" | "price" | "des
   /** loyalty points one of this item earns (0 = none) */
   points: number;
 };
+
+export type IngredientMoveType = "purchase" | "use" | "waste" | "adjust";
+
+export type IngredientMove = {
+  id: string;
+  ingredientId: string;
+  ingredientName: string;
+  unit: IngredientUnit;
+  /** signed: + into stock, − out of it */
+  qty: number;
+  type: IngredientMoveType;
+  /** rupee value of this line, always ≥ 0 */
+  cost: number;
+  balanceAfter: number;
+  batchId: string | null;
+  /** Human-readable name of the batch this line came from, when a batch produced it. */
+  batchName: string;
+  /** the note typed for the whole batch ("Any details to remember") */
+  batchNote: string;
+  /** the inventory items this batch produced, e.g. "2 × Veg Burger" — where the ingredient was used */
+  madeFor: string;
+  note: string;
+  createdAt: number;
+};
+
+/** One page of the ingredient ledger, plus period totals and per-ingredient summary. */
+export type IngredientLedger = {
+  rows: IngredientMove[];
+  total: number;
+  page: number;
+  pages: number;
+  stats: {
+    purchased: { qty: number; cost: number };
+    used: { qty: number; cost: number };
+    wasted: { qty: number; cost: number };
+    adjusted: { qty: number };
+  };
+  perIngredient: { id: string; name: string; unit: IngredientUnit; in: number; used: number; wasted: number; close: number }[];
+  ingredients: { id: string; name: string; unit: IngredientUnit }[];
+};
+

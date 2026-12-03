@@ -20,6 +20,7 @@ const NAV: Nav[] = [
   { href: "/admin/analytics", label: "Analytics", icon: "chart", roles: ["admin"] },
   { href: "/admin/inventory", label: "Inventory", icon: "box", roles: ["admin", "staff"] },
   { href: "/admin/inventory/ingredients", label: "Ingredients & waste", icon: "orders", roles: ["admin", "staff"] },
+  { href: "/admin/inventory/ingredient-moves", label: "Ingredient log", icon: "list", roles: ["admin", "staff"] },
   { href: "/admin/inventory/movements", label: "Stock movement", icon: "list", roles: ["admin"] },
   { href: "/admin/expenses", label: "Expenses", icon: "bag", roles: ["admin"] },
   { href: "/admin/coupons", label: "Coupons", icon: "coupon", roles: ["admin"] },
