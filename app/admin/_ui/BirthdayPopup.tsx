@@ -5,15 +5,29 @@ import { useEffect, useMemo, useState } from "react";
 import { useAdmin } from "./Store";
 import { Badge, Btn, Icon, Modal } from "./kit";
 
-/* After each sign-in, the first visit to Billing pops up the customers whose birthday falls in the current month —
-   today's first, then the ones still to come, then the ones already passed. The sign-in form marks it as due and
-   showing it clears that, so it doesn't come back until the next sign-in. The full list is on the Birthdays page. */
+/* Billing's birthday popup, set up in Settings → Birthday popup:
+   - on or off;
+   - when: once after each sign-in (the sign-in form marks it as due and showing it clears that), once a day on
+     this browser, or every time Billing opens;
+   - whose: this month (today first, then the ones to come, then the ones already gone), today and the next
+     7 days, or today only.
+   Nobody in range → no popup. The full list is on the Birthdays page. */
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const SEEN_KEY = "adm-bday-popup";
+const LOGIN_KEY = "adm-bday-popup"; // set to "due" by the sign-in form
+const DAY_KEY = "adm-bday-popup-day"; // the last day it was shown, for "once a day"
+
+/** Whole days from today until this birthday next comes round (0 = today). */
+function daysUntil(m: number, d: number, today: Date) {
+  const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  let n = new Date(t.getFullYear(), m - 1, d);
+  if (n < t) n = new Date(t.getFullYear() + 1, m - 1, d);
+  return Math.round((n.getTime() - t.getTime()) / 86_400_000);
+}
 
 export default function BirthdayPopup() {
   const { s, now } = useAdmin();
+  const { bdayPopup, bdayPopupWhen, bdayPopupRange } = s.settings;
   const today = new Date(now);
   const m = today.getMonth() + 1;
   const d = today.getDate();
@@ -21,31 +35,43 @@ export default function BirthdayPopup() {
   const list = useMemo(
     () =>
       s.birthdays
-        .map((b) => ({ ...b, m: Number(b.dob.slice(5, 7)), d: Number(b.dob.slice(8, 10)) }))
-        .filter((b) => b.m === m)
-        // today first, then upcoming by date, then the ones already gone this month
-        .sort((a, b) => (a.d < d ? 1 : 0) - (b.d < d ? 1 : 0) || a.d - b.d || a.name.localeCompare(b.name)),
-    [s.birthdays, m, d],
+        .map((b) => {
+          const bm = Number(b.dob.slice(5, 7));
+          const bd = Number(b.dob.slice(8, 10));
+          // in "this month", a birthday already passed counts back (negative) so it sorts last and reads "Gone"
+          const days = bdayPopupRange === "month" && bm === m && bd < d ? bd - d : daysUntil(bm, bd, today);
+          return { ...b, bm, bd, days };
+        })
+        .filter((b) => (bdayPopupRange === "month" ? b.bm === m : bdayPopupRange === "week" ? b.days >= 0 && b.days <= 7 : b.days === 0))
+        .sort((a, b) => (a.days < 0 ? 1 : 0) - (b.days < 0 ? 1 : 0) || a.days - b.days || a.name.localeCompare(b.name)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [s.birthdays, bdayPopupRange, m, d],
   );
 
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    let due = false;
+    let show = false;
     try {
-      due = localStorage.getItem(SEEN_KEY) === "due";
-    } catch {}
-    if (!due) return;
-    try {
-      localStorage.removeItem(SEEN_KEY); // once per sign-in, even when nobody has a birthday this month
+      const loginDue = localStorage.getItem(LOGIN_KEY) === "due";
+      localStorage.removeItem(LOGIN_KEY); // used up by this visit, whatever the setting
+      const stamp = `${today.getFullYear()}-${m}-${d}`;
+      if (!bdayPopup) show = false;
+      else if (bdayPopupWhen === "always") show = true;
+      else if (bdayPopupWhen === "daily") {
+        show = localStorage.getItem(DAY_KEY) !== stamp;
+        if (show && list.length) localStorage.setItem(DAY_KEY, stamp);
+      } else show = loginDue;
     } catch {}
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (list.length) setOpen(true);
+    if (show && list.length) setOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const close = () => setOpen(false);
 
-  const todays = list.filter((b) => b.d === d).length;
+  const todays = list.filter((b) => b.days === 0).length;
+  const heading = bdayPopupRange === "month" ? `Birthdays in ${MONTHS[m - 1]}` : bdayPopupRange === "week" ? "Birthdays this week" : "Birthdays today";
+  const span = bdayPopupRange === "month" ? "this month" : bdayPopupRange === "week" ? "in the next 7 days" : "today";
 
   return (
     <Modal
@@ -53,7 +79,7 @@ export default function BirthdayPopup() {
       onClose={close}
       title={
         <span className="flex items-center gap-2.5">
-          <Icon name="cake" size={18} className="text-red-600" /> Birthdays in {MONTHS[m - 1]}
+          <Icon name="cake" size={18} className="text-red-600" /> {heading}
         </span>
       }
       footer={
@@ -66,7 +92,7 @@ export default function BirthdayPopup() {
       }
     >
       <p className="mb-3 text-[13px] text-slate-500">
-        {list.length} customer{list.length === 1 ? "" : "s"} celebrating this month{todays ? <b className="text-red-700"> · {todays} today 🎉</b> : ""}.
+        {list.length} customer{list.length === 1 ? "" : "s"} celebrating {span}{todays ? <b className="text-red-700"> · {todays} today 🎉</b> : ""}.
       </p>
       <ul className="adm-scroll max-h-[50vh] divide-y divide-slate-100 overflow-y-auto rounded-2xl border border-slate-100">
         {list.map((b) => (
@@ -77,9 +103,9 @@ export default function BirthdayPopup() {
             </span>
             <span className="flex shrink-0 items-center gap-2">
               <span className="font-semibold text-slate-700">
-                {b.d} {MONTHS[m - 1].slice(0, 3)}
+                {b.bd} {MONTHS[b.bm - 1].slice(0, 3)}
               </span>
-              {b.d === d ? <Badge tone="red">Today</Badge> : b.d === d + 1 ? <Badge tone="amber">Tomorrow</Badge> : b.d < d ? <Badge tone="slate">Gone</Badge> : <Badge tone="sky">In {b.d - d} days</Badge>}
+              {b.days === 0 ? <Badge tone="red">Today</Badge> : b.days === 1 ? <Badge tone="amber">Tomorrow</Badge> : b.days < 0 ? <Badge tone="slate">Gone</Badge> : <Badge tone="sky">In {b.days} days</Badge>}
             </span>
           </li>
         ))}

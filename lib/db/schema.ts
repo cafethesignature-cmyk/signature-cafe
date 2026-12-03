@@ -2,7 +2,7 @@ import { bigint, boolean, index, integer, jsonb, numeric, pgTable, text, uniqueI
 import { sql } from "drizzle-orm";
 import type { Audit, CampaignType, LedgerType, LoyaltyStatus, Segment, VoucherSource, VoucherStatus } from "../loyalty/types";
 import type { LoyaltyConfig, RewardKind, TierKey } from "../loyalty/config";
-import type { BillSource, UpiChannel, CouponSource, DiscountType, IngredientMoveType, IngredientUnit, OrderItem, OrderSource, OrderType, OrderStatus, PayMethod, SessionStatus, StockMoveType } from "../types";
+import type { BdayPopupRange, BdayPopupWhen, BillSource, UpiChannel, CouponSource, DiscountType, IngredientMoveType, IngredientUnit, OrderItem, OrderSource, OrderType, OrderStatus, PayMethod, SessionStatus, StockMoveType } from "../types";
 
 /* One database table per type in lib/types.ts. Ids stay the app's own short text ids and
    timestamps stay epoch milliseconds, so rows map 1:1 onto the shapes the UI
@@ -62,6 +62,11 @@ export const settings = pgTable("settings", {
   /** GST: one fixed rate for every GST bill, and whether Billing starts each bill as a GST invoice. */
   gstRate: money("gst_rate").notNull().default(9),
   gstDefault: boolean("gst_default").notNull().default(false),
+  /** Birthday popup on Billing: on/off, when it shows ("login" once per sign-in, "daily" once a day per browser,
+      "always" every time Billing opens) and whose birthdays it lists ("month", "week" = next 7 days, "today"). */
+  bdayPopup: boolean("bday_popup").notNull().default(true),
+  bdayPopupWhen: text("bday_popup_when").$type<BdayPopupWhen>().notNull().default("login"),
+  bdayPopupRange: text("bday_popup_range").$type<BdayPopupRange>().notNull().default("month"),
 });
 
 /** Single row (id = 1): the change counter the admin panel polls, and the order-number sequence. */

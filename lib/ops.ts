@@ -454,6 +454,9 @@ export async function adminState(): Promise<AdminState> {
       packagingPer: st[0]?.packagingPer === "item" ? "item" : "bill",
       gstRate: st[0]?.gstRate ?? 9,
       gstDefault: st[0]?.gstDefault ?? false,
+      bdayPopup: st[0]?.bdayPopup ?? true,
+      bdayPopupWhen: st[0]?.bdayPopupWhen === "daily" || st[0]?.bdayPopupWhen === "always" ? st[0].bdayPopupWhen : "login",
+      bdayPopupRange: st[0]?.bdayPopupRange === "week" || st[0]?.bdayPopupRange === "today" ? st[0].bdayPopupRange : "month",
     },
     products: prods.map((p) => ({ ...p, image: imgLink(p.id, p.updatedAt, p.image) })),
     sessions: sess,
@@ -1375,6 +1378,9 @@ export async function runOp(tx: Tx, op: string, a: Args, role: string): Promise<
           patch.gstRate = round2(v);
         }
         if (a.gstDefault !== undefined) patch.gstDefault = a.gstDefault === true;
+        if (a.bdayPopup !== undefined) patch.bdayPopup = a.bdayPopup === true;
+        if (a.bdayPopupWhen !== undefined) patch.bdayPopupWhen = a.bdayPopupWhen === "daily" || a.bdayPopupWhen === "always" ? a.bdayPopupWhen : "login";
+        if (a.bdayPopupRange !== undefined) patch.bdayPopupRange = a.bdayPopupRange === "week" || a.bdayPopupRange === "today" ? a.bdayPopupRange : "month";
         if (a.printFormat !== undefined) {
           if (!["thermal3", "thermal2", "A3", "A4", "A5"].includes(String(a.printFormat))) throw new ApiError("Choose a valid paper size.");
           patch.printFormat = String(a.printFormat);

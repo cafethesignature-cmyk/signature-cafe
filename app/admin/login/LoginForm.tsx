@@ -21,7 +21,7 @@ export default function LoginForm({ logo = "" }: { logo?: string }) {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) return setErr(d.error ?? "Couldn't sign in.");
       try {
-        localStorage.setItem("adm-bday-popup", "due"); // Billing shows this month's birthdays once after each sign-in
+        localStorage.setItem("adm-bday-popup", "due"); // Billing's birthday popup can show once after each sign-in (Settings → Birthday popup)
       } catch {}
       router.replace("/admin");
       router.refresh();

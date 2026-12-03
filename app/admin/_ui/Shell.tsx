@@ -56,6 +56,7 @@ function Settings({ onClose }: { onClose: () => void }) {
     shopName: d.shopName, ownerName: d.ownerName, location: d.location, address: d.address, address2: "",
     whatsapp1: d.whatsapp1, whatsapp2: "", customerCare: d.customerCare, email: d.email, instagram: d.instagram, mapsUrl: d.mapsUrl, logoUrl: d.logoUrl, publicUrl: d.publicUrl,
     upiId: d.upiId, upiName: d.upiName, upiPhone: d.upiPhone, upiQrMinutes: String(d.upiQrMinutes), printFormat: d.printFormat, packagingCharge: String(d.packagingCharge || ""), packagingPer: d.packagingPer, gstRate: String(d.gstRate), gstDefault: d.gstDefault,
+    bdayPopup: d.bdayPopup, bdayPopupWhen: d.bdayPopupWhen, bdayPopupRange: d.bdayPopupRange,
   });
   const [saving, setSaving] = useState(false);
 
@@ -224,6 +225,32 @@ function Settings({ onClose }: { onClose: () => void }) {
                 <Switch on={form.gstDefault} onChange={(v) => setForm({ ...form, gstDefault: v })} label="Bills start as GST invoices" />
               </label>
             </div>
+          </div>
+        </Sec>
+
+        <Sec title="Birthday popup" desc="A popup on Billing listing customers whose birthday is coming up, from the birthdays saved in Billing or on the Birthdays page.">
+          <div className={two}>
+            <div>
+              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-600">Popup</span>
+              <label className="flex h-11 items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 text-[13px] font-semibold text-slate-700">
+                {form.bdayPopup ? "Shown on Billing" : "Switched off"}
+                <Switch on={form.bdayPopup} onChange={(v) => setForm({ ...form, bdayPopup: v })} label="Show the birthday popup" />
+              </label>
+            </div>
+            <Field label="When it shows">
+              <select className={inputCls} value={form.bdayPopupWhen} disabled={!form.bdayPopup} onChange={(e) => setForm({ ...form, bdayPopupWhen: e.target.value === "daily" ? "daily" : e.target.value === "always" ? "always" : "login" })}>
+                <option value="login">Once after each sign-in</option>
+                <option value="daily">Once a day</option>
+                <option value="always">Every time Billing opens</option>
+              </select>
+            </Field>
+            <Field label="Whose birthdays">
+              <select className={inputCls} value={form.bdayPopupRange} disabled={!form.bdayPopup} onChange={(e) => setForm({ ...form, bdayPopupRange: e.target.value === "week" ? "week" : e.target.value === "today" ? "today" : "month" })}>
+                <option value="month">This month</option>
+                <option value="week">Today and the next 7 days</option>
+                <option value="today">Today only</option>
+              </select>
+            </Field>
           </div>
         </Sec>
 
