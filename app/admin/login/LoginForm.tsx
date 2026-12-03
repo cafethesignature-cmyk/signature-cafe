@@ -20,6 +20,9 @@ export default function LoginForm({ logo = "" }: { logo?: string }) {
       const r = await fetch("/api/admin/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) return setErr(d.error ?? "Couldn't sign in.");
+      try {
+        localStorage.setItem("adm-bday-popup", "due"); // Billing shows this month's birthdays once after each sign-in
+      } catch {}
       router.replace("/admin");
       router.refresh();
     } catch {

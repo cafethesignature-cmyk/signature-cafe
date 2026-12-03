@@ -6,6 +6,7 @@ import { ORDER_TYPE_LABEL, UPI_CHANNELS, type Bill, type HeldBill, type UpiChann
 import { checkCoupon, computeBill, earlierParts, couponStatus, mergeItems, round2, rupee, shopToday } from "@/lib/money";
 import { useAdmin, whoIs, type FloorTab } from "./Store";
 import Catalog from "./Catalog";
+import BirthdayPopup from "./BirthdayPopup";
 import PrintModal from "./PrintModal";
 import { Receipt, billText, parseFormat, waLink, type PrintFormat } from "./receipt";
 import { Badge, Btn, Icon, Modal, WaIcon, cx, fmtTime, ago } from "./kit";
@@ -1195,6 +1196,7 @@ export default function BillingPage({ sessionId, resumeId }: { sessionId?: strin
           </div>
         )}
       </Modal>
+      <BirthdayPopup />
       {payDraft !== null && <WaCompose title="Edit the payment message" to={phone} text={payDraft} onSend={(t) => (openWa(waLink(phone, t)), setLinkSent(true))} onClose={() => setPayDraft(null)} />}
     </div>
   );
