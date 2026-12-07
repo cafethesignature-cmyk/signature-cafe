@@ -682,3 +682,53 @@ html:has(.adm) {
 .adm .bg-white.rounded-2xl {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--cherry) 10%, transparent), 0 10px 24px -18px rgba(20, 19, 16, 0.35);
 }
+
+/* ---------- wide tables on a phone: make the sideways scroll obvious ----------
+   The tables are wider than a phone and swipe left and right inside their card.
+   Say so, keep the first column (the name) in place while the rest moves, and
+   show a scrollbar where the phone allows one. */
+@media screen and (max-width: 520px) {
+  .adm main :is(.overflow-x-auto, .overflow-auto):has(> table[class*="min-w-"]) {
+    overscroll-behavior-x: contain; /* a swipe stays in the table, no accidental "back" */
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .adm main :is(.overflow-x-auto, .overflow-auto):has(> table[class*="min-w-"])::before {
+    content: "Swipe left or right to see more \2194";
+    position: sticky;
+    left: 0;
+    display: block;
+    width: max-content;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--color-slate-500);
+  }
+  .adm main :is(.overflow-x-auto, .overflow-auto):has(> table[class*="min-w-"])::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .adm main :is(.overflow-x-auto, .overflow-auto):has(> table[class*="min-w-"])::-webkit-scrollbar-track {
+    background: var(--color-slate-100);
+    border-radius: 99px;
+  }
+  .adm main :is(.overflow-x-auto, .overflow-auto):has(> table[class*="min-w-"])::-webkit-scrollbar-thumb {
+    background: var(--color-slate-400);
+    border-radius: 99px;
+  }
+  .adm main table[class*="min-w-"] tr > :first-child:not([colspan]) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: 1%;
+    min-width: 108px;
+    padding-right: 10px;
+    white-space: normal;
+    background-color: var(--color-white);
+    box-shadow: 6px 0 8px -6px rgba(15, 23, 42, 0.25);
+  }
+  .adm main table[class*="min-w-"] thead tr > :first-child:not([colspan]) {
+    z-index: 2;
+    background-color: var(--color-slate-50);
+  }
+}
