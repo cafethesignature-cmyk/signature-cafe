@@ -281,6 +281,13 @@
       "when": 1791934800000,
       "tag": "0039_birthday_popup_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796750884845,
+      "tag": "0040_expense_split",
+      "breakpoints": true
     }
   ]
 }

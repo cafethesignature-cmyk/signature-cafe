@@ -1798,8 +1798,18 @@ export async function runOp(tx: Tx, op: string, a: Args, role: string): Promise<
         if (!(amount > 0)) throw new ApiError("Enter an amount greater than zero.");
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ApiError("Pick a valid date.");
         const mode = String(a.paymentMode);
+        const paymentMode = ["cash", "upi", "card", "split"].includes(mode) ? mode : "cash";
+        const part = (v: unknown) => (paymentMode === "split" ? round2(num(v) || 0) : 0);
+        const cashAmount = part(a.cashAmount);
+        const upiAmount = part(a.upiAmount);
+        const cardAmount = part(a.cardAmount);
+        if (paymentMode === "split") {
+          const parts = [cashAmount, upiAmount, cardAmount];
+          if (parts.some((v) => v < 0) || parts.filter((v) => v > 0).length < 2) throw new ApiError("Split payment needs at least two of cash, UPI and card.");
+          if (round2(cashAmount + upiAmount + cardAmount) !== amount) throw new ApiError("Cash, UPI and card must add up to the expense amount.");
+        }
         const category = await ensureExpenseCategory(tx, str(a.category, 40) || "General", now);
-        const fields = { title, category, amount, paymentMode: ["cash", "upi", "card", "bank"].includes(mode) ? mode : "cash", notes: str(a.notes, 300), expenseDate: date };
+        const fields = { title, category, amount, paymentMode, cashAmount, upiAmount, cardAmount, notes: str(a.notes, 300), expenseDate: date };
         if (id) {
           await must(tx.select().from(expenses).where(eq(expenses.id, id)), "Expense");
           const [x] = await tx.update(expenses).set(fields).where(eq(expenses.id, id)).returning();

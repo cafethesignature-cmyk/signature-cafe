@@ -263,6 +263,10 @@ export const expenses = pgTable(
     category: text("category").notNull(),
     amount: money("amount").notNull(),
     paymentMode: text("payment_mode").notNull().default("cash"),
+    /** how a "split" expense was paid; zero otherwise */
+    cashAmount: money("cash_amount").notNull().default(0),
+    upiAmount: money("upi_amount").notNull().default(0),
+    cardAmount: money("card_amount").notNull().default(0),
     notes: text("notes").notNull().default(""),
     /** YYYY-MM-DD, shop-local */
     expenseDate: text("expense_date").notNull(),

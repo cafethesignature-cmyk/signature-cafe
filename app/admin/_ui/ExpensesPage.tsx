@@ -7,13 +7,13 @@ import { expenseStats, rangeOf, type Period } from "@/lib/analytics";
 import { useAdmin } from "./Store";
 import { Badge, Btn, Card, Empty, DateRange, Field, Icon, Kpi, Modal, Page, PageHead, Pills, SearchBox, cx, downloadExcel, inputCls } from "./kit";
 
-type Form = { id?: string; title: string; category: string; amount: string; paymentMode: string; notes: string; expenseDate: string };
+type Form = { id?: string; title: string; category: string; amount: string; paymentMode: string; cashAmount: string; upiAmount: string; cardAmount: string; notes: string; expenseDate: string };
 
 const MODES = [
   ["cash", "Cash"],
   ["upi", "UPI"],
   ["card", "Card"],
-  ["bank", "Bank"],
+  ["split", "Split"],
 ] as const;
 const th = "px-4 py-3 text-left text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500 whitespace-nowrap";
 const td = "px-4 py-3 text-[13px]";
@@ -54,10 +54,25 @@ export default function ExpensesPage() {
     setNewCat(null);
     setForm(
       e
-        ? { id: e.id, title: e.title, category: e.category, amount: String(e.amount), paymentMode: e.paymentMode, notes: e.notes, expenseDate: e.expenseDate }
-        : { title: "", category: s.expenseCategories[0]?.name ?? "General", amount: "", paymentMode: "cash", notes: "", expenseDate: shopToday() },
+        ? { id: e.id, title: e.title, category: e.category, amount: String(e.amount), paymentMode: e.paymentMode, cashAmount: e.cashAmount ? String(e.cashAmount) : "", upiAmount: e.upiAmount ? String(e.upiAmount) : "", cardAmount: e.cardAmount ? String(e.cardAmount) : "", notes: e.notes, expenseDate: e.expenseDate }
+        : { title: "", category: s.expenseCategories[0]?.name ?? "General", amount: "", paymentMode: "cash", cashAmount: "", upiAmount: "", cardAmount: "", notes: "", expenseDate: shopToday() },
     );
   };
+
+  /* a split is any two or three of cash, UPI and card that add up to the amount */
+  const total = Number(form?.amount) || 0;
+  const parts = [Number(form?.cashAmount) || 0, Number(form?.upiAmount) || 0, Number(form?.cardAmount) || 0];
+  const splitSum = parts[0] + parts[1] + parts[2];
+  const splitOff = Math.round((total - splitSum) * 100) / 100;
+  const splitFew = parts.filter((v) => v > 0).length < 2;
+  const splitBad = form?.paymentMode === "split" && (splitFew || splitOff !== 0 || parts.some((v) => v < 0));
+  const splitText = (e: Expense) =>
+    e.paymentMode === "split"
+      ? ([["Cash", e.cashAmount], ["UPI", e.upiAmount], ["Card", e.cardAmount]] as const)
+          .filter(([, v]) => v > 0)
+          .map(([t, v]) => `${t} ${rupee(v)}`)
+          .join(" · ")
+      : "";
 
   /* creates the category for real (it is on the shop's list from now on) and selects it */
   const addCat = async () => {
@@ -83,8 +98,8 @@ export default function ExpensesPage() {
 
   /* Download the filtered expense log as an Excel workbook. */
   const exportExcel = () => {
-    const head = ["Date", "Title", "Category", "Paid by", "Amount", "Notes"];
-    const body = st.rows.map((e) => [ddmmyyyy(e.expenseDate), e.title, e.category, e.paymentMode.toUpperCase(), e.amount, e.notes]);
+    const head = ["Date", "Title", "Category", "Paid by", "Amount", "Split cash", "Split UPI", "Split card", "Notes"];
+    const body = st.rows.map((e) => [ddmmyyyy(e.expenseDate), e.title, e.category, e.paymentMode.toUpperCase(), e.amount, e.cashAmount || "", e.upiAmount || "", e.cardAmount || "", e.notes]);
     const breakdown: (string | number)[][] = [["Category", "Amount", "Share"], ...st.breakdown.map((b) => [b.category, b.amount, `${Math.round((b.amount / (st.total || 1)) * 100)}%`])];
     downloadExcel(`expenses-${new Date().toISOString().slice(0, 10)}.xlsx`, [
       { name: "Expenses", rows: [head, ...body] },
@@ -160,7 +175,7 @@ export default function ExpensesPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <b className="block truncate text-[14px] text-slate-900">{e.title}</b>
-                      <span className="block text-[12px] text-slate-500">{ddmmyyyy(e.expenseDate)} · <span className="uppercase">{e.paymentMode}</span></span>
+                      <span className="block text-[12px] text-slate-500">{ddmmyyyy(e.expenseDate)} · <span className="uppercase">{e.paymentMode}</span>{splitText(e) && <> · {splitText(e)}</>}</span>
                       {e.notes && <span className="mt-0.5 block truncate text-[11.5px] text-slate-400">{e.notes}</span>}
                     </div>
                     <b className="shrink-0 text-[16px] text-slate-900">{rupee(e.amount)}</b>
@@ -208,7 +223,10 @@ export default function ExpensesPage() {
                       <td className={td}>
                         <Badge tone="orange">{e.category}</Badge>
                       </td>
-                      <td className={cx(td, "uppercase text-slate-500")}>{e.paymentMode}</td>
+                      <td className={cx(td, "text-slate-500")}>
+                        <span className="uppercase">{e.paymentMode}</span>
+                        {splitText(e) && <span className="block whitespace-nowrap text-[11.5px] text-slate-400">{splitText(e)}</span>}
+                      </td>
                       <td className={cx(td, "text-right font-bold text-slate-900")}>{rupee(e.amount)}</td>
                       <td className={cx(td, "text-right")}>
                         <span className="inline-flex gap-3 text-[11px] font-extrabold uppercase">
@@ -279,7 +297,7 @@ export default function ExpensesPage() {
         footer={
           <>
             <Btn onClick={() => setForm(null)}>Cancel</Btn>
-            <Btn kind="red" onClick={save} disabled={busy}>
+            <Btn kind="red" onClick={save} disabled={busy || splitBad}>
               {form?.id ? "Save changes" : "Add expense"}
             </Btn>
           </>
@@ -331,6 +349,24 @@ export default function ExpensesPage() {
                 ))}
               </select>
             </Field>
+            {form.paymentMode === "split" && (
+              <div className="space-y-2 sm:col-span-2">
+                <p className="text-[12.5px] text-slate-500">Paid in more than one way — fill in any two or all three.</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {([["cashAmount", "Cash (₹)"], ["upiAmount", "UPI (₹)"], ["cardAmount", "Card (₹)"]] as const).map(([k, label]) => (
+                    <Field key={k} label={label}>
+                      <input className={inputCls} type="number" min={0} step="0.01" inputMode="decimal" placeholder="0" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+                    </Field>
+                  ))}
+                </div>
+                {splitSum > 0 && (
+                  <p className={cx("flex justify-between text-[13px] font-semibold", splitBad ? "text-red-600" : "text-emerald-600")}>
+                    <span>{splitOff > 0 ? "Still to account for" : splitOff < 0 ? "Over by" : splitFew ? "Split needs at least two" : "Adds up to the amount"}</span>
+                    <span>{rupee(splitOff === 0 ? total : Math.abs(splitOff))}</span>
+                  </p>
+                )}
+              </div>
+            )}
             <Field label="Notes" className="sm:col-span-2">
               <textarea className={cx(inputCls, "h-20 py-2")} value={form.notes} maxLength={300} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
             </Field>

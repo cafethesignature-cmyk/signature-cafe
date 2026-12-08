@@ -192,6 +192,9 @@ export type Expense = {
   category: string;
   amount: number;
   paymentMode: string;
+  cashAmount: number;
+  upiAmount: number;
+  cardAmount: number;
   notes: string;
   /** YYYY-MM-DD */
   expenseDate: string;
