@@ -40,7 +40,9 @@ export default function Catalog({
   };
 
   const cats = useMemo(() => ["All", ...Array.from(new Set(s.products.map((p) => p.category)))], [s.products]);
-  const list = s.products.filter((p) => (cat === "All" || p.category === cat) && (!q || `${p.name} ${p.category}`.toLowerCase().includes(q.toLowerCase())) && (onPick || p.active));
+  const list = s.products.filter((p) => (cat === "All" || p.category === cat) && (!q || `${p.name} ${p.category}`.toLowerCase().includes(q.toLowerCase())) && (onPick || p.active))
+    // A to Z, ignoring case, so an item is quick to find however the list arrives
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
   const count = Object.values(cart).reduce((a, b) => a + b, 0);
   const total = Object.entries(cart).reduce((a, [id, n]) => a + (s.products.find((p) => p.id === id)?.price ?? 0) * n, 0);
 

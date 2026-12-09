@@ -356,7 +356,9 @@ export default function InventoryPage() {
     if (filter === "low") return p.stock !== null && p.stock > 0 && p.stock <= p.lowAt;
     if (filter === "out") return p.stock !== null && p.stock <= 0;
     return true;
-  });
+  })
+    // A to Z, ignoring case, so a product is quick to find
+    .sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: "base", numeric: true }));
 
   const leftover = useMemo(() => leftoverOf(s.products), [s.products]);
   const groups = useMemo(() => entries(list, false), [list]);
