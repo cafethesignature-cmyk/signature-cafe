@@ -400,7 +400,8 @@ export async function adminState(): Promise<AdminState> {
   const [m, st, prods, sess, ords, bls, cps, us, exps, ecats, ings, btchs, rcps, sups, supInvs, apprs, lc, pcats, bdays, bcfg, held] = await Promise.all([
     db.select().from(meta).where(eq(meta.id, 1)),
     db.select().from(settings).where(eq(settings.id, 1)),
-    db.select().from(products).orderBy(asc(products.createdAt), asc(products.id)),
+    /* A to Z, so a long catalogue is easy to scan. Case is ignored; ties keep the order they were added. */
+    db.select().from(products).orderBy(sql`lower(${products.name})`, asc(products.createdAt), asc(products.id)),
     db.select().from(sessions).orderBy(asc(sessions.openedAt), asc(sessions.id)),
     db.select().from(orders).orderBy(asc(orders.createdAt), asc(orders.no)),
     db.select().from(bills).orderBy(asc(bills.createdAt), asc(bills.id)),
